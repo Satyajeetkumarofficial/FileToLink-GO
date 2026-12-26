@@ -190,11 +190,12 @@
 .liquid{display:none!important}
 body{background:#0a0a0a!important}
 *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  .skip30{display:flex;justify-content:center;gap:12px;margin:12px 0}
-  .skip30 button{min-width:110px;padding:10px 18px;border:1px solid rgba(128,128,128,.35);border-radius:999px;background:rgba(128,128,128,.14);color:inherit;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
-  .quality{flex-wrap:wrap;gap:8px}
-  .quality a{padding:8px 14px;border:1px solid rgba(128,128,128,.35);border-radius:999px;color:inherit;text-decoration:none;font-size:13px;font-weight:600}
-  .quality a.on{background:#646cff;color:#fff}
+  .eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:8px;margin:12px 0}
+  .eps a{padding:10px;text-align:center;border-radius:12px;background:rgba(128,128,128,.16);color:inherit;text-decoration:none;font-weight:600;font-size:13px}
+  .eps a.on{background:#646cff;color:#fff}
+  .dls{margin:12px 0;border-radius:14px;background:rgba(128,128,128,.12);padding:12px 16px}
+  .dls summary{cursor:pointer;font-weight:600;font-size:14px}
+  .dls a{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(128,128,128,.2);margin-top:8px;color:inherit;text-decoration:none;font-size:14px}
 </style>
 </head>
 <body class="{{if and .IsAudio (not .IsVideo)}}audio-only{{end}}">
@@ -208,7 +209,6 @@ body{background:#0a0a0a!important}
   </a>
   <div class="nav">
     <a class="pill" href="{{.DLURL}}" title="Switch to Download page"><i class="fa-solid fa-download"></i> Download</a>
-    <a class="pill" href="https://github.com/Satyajeetkumarofficial/FileToLink-GO" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-github"></i> GitHub</a>
     <a class="pill primary" href="https://t.me/ProXBotz" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Channel</a>
   </div>
 </header>
@@ -223,13 +223,11 @@ body{background:#0a0a0a!important}
 
   <div class="player-card glass">
     <div class="stage" id="stage"></div>
-  <div class="skip30">
-    <button type="button" data-skip="-30" aria-label="Rewind 30 seconds"><i class="fa-solid fa-backward"></i> 30s</button>
-    <button type="button" data-skip="30" aria-label="Forward 30 seconds">30s <i class="fa-solid fa-forward"></i></button>
-  </div>
   {{if .Qualities}}
-  <div class="skip30 quality">{{range .Qualities}}<a {{if not .Ep}}data-q{{end}} title="{{.Name}}" class="{{if eq .Msg $.Msg}}on{{end}}" href="{{.Watch}}&pl={{$.PL}}">{{.Q}}</a>{{end}}</div>
-  <div class="skip30 quality">{{range .Qualities}}<a href="{{.Down}}"><i class="fa-solid fa-download"></i> {{.Q}} · {{.Size}}</a>{{end}}</div>
+  {{if (index .Qualities 0).Ep}}
+  <div class="eps">{{range .Qualities}}<a title="{{.Name}}" class="{{if eq .Msg $.Msg}}on{{end}}" href="{{.Watch}}&pl={{$.PL}}">{{.Q}}</a>{{end}}</div>
+  {{end}}
+  <details class="dls"><summary><i class="fa-solid fa-download"></i> Download options</summary>{{range .Qualities}}<a href="{{.Down}}"><b>{{.Q}}</b><span>{{.Size}}</span></a>{{end}}</details>
   {{end}}
   </div>
 
@@ -298,11 +296,8 @@ body{background:#0a0a0a!important}
 <footer class="glass">
   <div class="fb">FILE ² LINK STREAM SERVICE</div>
   <p>© <span id="year"></span> File Stream Bot™ · <b>Powered By ProXBotz</b>. High-performance MTProto multi-client cloud streamer.</p>
-  <div style="margin-top:8px">Admin: <a class="dev" href="https://github.com/Satyajeetkumarofficial" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-code"></i> Satyajeetkumarofficial</a> (<a class="dev" href="https://github.com/Satyajeetkumarofficial" target="_blank" rel="noopener noreferrer">@Satyajeetkumarofficial</a>)</div>
   <div class="fl">
     <a href="https://t.me/ProXBotz" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i> Updates</a>
-    <a href="https://github.com/Satyajeetkumarofficial/FileToLink-GO" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-github"></i> GitHub Repo</a>
-    <a href="https://github.com/Satyajeetkumarofficial" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-github-alt"></i> @Satyajeetkumarofficial</a>
   </div>
 </footer>
 
@@ -382,7 +377,21 @@ body{background:#0a0a0a!important}
 
   function build() {
     el = document.createElement('movi-player');
-    el.setAttribute('src', FILE_URL);
+    var QUALITIES = [{{range .Qualities}}{{if not .Ep}}{q: {{.Q}}, src: {{.Down}}, on: {{eq .Msg $.Msg}}},{{end}}{{end}}];
+    if (QUALITIES.length > 1) {
+      // <source> children give the player its own Quality menu (gear icon)
+      QUALITIES.forEach(function (it) {
+        var src = document.createElement('source');
+        src.src = it.src;
+        src.setAttribute('type', 'video/mp4');
+        src.setAttribute('data-height', it.q === '4K' ? '2160' : parseInt(it.q, 10));
+        src.setAttribute('data-label', it.q);
+        if (it.on) src.setAttribute('data-default', '');
+        el.appendChild(src);
+      });
+    } else {
+      el.setAttribute('src', FILE_URL);
+    }
     el.setAttribute('controls', '');
     el.setAttribute('preload', 'metadata');
     el.setAttribute('buffersize', String(bufMB * 1024 * 1024));
@@ -392,6 +401,7 @@ body{background:#0a0a0a!important}
     el.setAttribute('theme', 'dark');
     el.setAttribute('smoothwarning', '');
     $('stage').appendChild(el);
+    doubleTap($('stage'));
 
     el.addEventListener('loadeddata', refresh);
     el.addEventListener('trackschange', refresh);
@@ -408,16 +418,28 @@ body{background:#0a0a0a!important}
 
   function player() { return el && el.player; }
 
-  Array.prototype.forEach.call(document.querySelectorAll('[data-skip]'), function (b) {
-    b.addEventListener('click', function () {
-      // native <video> fallback or the Movi element: both expose currentTime
-      var v = el || document.querySelector('#stage video');
-      if (!v || !isFinite(v.currentTime)) return;
-      var t = Math.max(0, v.currentTime + Number(b.getAttribute('data-skip')));
-      if (isFinite(v.duration) && v.duration > 0) t = Math.min(t, v.duration);
-      v.currentTime = t;
-    });
-  });
+  // double tap left / right side = 30s back / forward (replaces the player's 10s)
+  function doubleTap(box) {
+    var last = 0, lastSide = 0, block = false;
+    function stop(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+    box.addEventListener('touchend', function (e) {
+      var r = box.getBoundingClientRect(), t = e.changedTouches[0];
+      var x = (t.clientX - r.left) / r.width, y = (t.clientY - r.top) / r.height;
+      var side = y > 0.75 ? 0 : x < 0.35 ? -1 : x > 0.65 ? 1 : 0; // skip the control bar
+      var now = Date.now();
+      block = side !== 0 && side === lastSide && now - last < 350;
+      if (block) {
+        stop(e);
+        var to = Math.max(0, el.currentTime + side * 30);
+        if (el.duration > 0) to = Math.min(to, el.duration);
+        el.currentTime = to;
+        toast(side > 0 ? '30s \u23e9' : '\u23ea 30s');
+      }
+      last = now; lastSide = side;
+    }, true);
+    box.addEventListener('dblclick', function (e) { if (block) stop(e); }, true);
+  }
+
 
   function refresh() {
     var p = player();
@@ -492,25 +514,6 @@ body{background:#0a0a0a!important}
     window.customElements.whenDefined('movi-player').then(function () { if (!disposed) build(); });
   };
   document.head.appendChild(s);
-})();
-</script>
-<script>
-// keep the playback position when switching quality
-(function () {
-  function video() { return document.querySelector('#stage movi-player') || document.querySelector('#stage video'); }
-  Array.prototype.forEach.call(document.querySelectorAll('a[data-q]'), function (a) {
-    a.addEventListener('click', function () {
-      var v = video(), t = v ? Math.floor(v.currentTime || 0) : 0;
-      if (t > 0) { var u = new URL(a.href); u.searchParams.set('t', t); a.href = u.toString(); }
-    });
-  });
-  var start = Number(new URLSearchParams(location.search).get('t'));
-  if (!(start > 0)) return;
-  var tries = 0, timer = setInterval(function () {
-    var v = video();
-    if (v && isFinite(v.duration) && v.duration > 0) { v.currentTime = Math.min(start, v.duration); clearInterval(timer); }
-    else if (++tries > 120) clearInterval(timer);
-  }, 500);
 })();
 </script>
 </body>

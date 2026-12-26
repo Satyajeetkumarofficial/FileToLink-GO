@@ -101,7 +101,7 @@ func (s *Server) Run(ctx context.Context) error {
 var idRe = regexp.MustCompile(`^(\d+)(?:/.*)?$`)
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
-	isPage := false
+	isPage := strings.TrimSuffix(r.URL.Path, "/") == "/admin"
 	for _, pre := range []string{"/watch/", "/stream/", "/movi/", "/download/", "/view/"} {
 		isPage = isPage || strings.HasPrefix(r.URL.Path, pre)
 	}
@@ -114,7 +114,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.home(w, r)
 		return
 	}
-	if p == "admin" {
+	if strings.TrimSuffix(p, "/") == "admin" {
 		s.admin(w, r)
 		return
 	}
@@ -238,7 +238,17 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 		items := s.Playlist(r.Context(), pl)
 		for _, it := range items {
 			if it.Msg == id { // only show a playlist that contains this file
-				data.PL, data.Msg, data.Qualities = pl, id, items
+				data.PL, data.Msg = pl, id
+				for _, q := range items {
+					if q.Msg == id {
+						q.Down = data.FileURL // carries the unlock key
+					} else if s.DB != nil {
+						if pass, err := s.DB.FilePass(r.Context(), q.Msg); !q.Ep && (err != nil || pass != "") {
+							continue
+						}
+					}
+					data.Qualities = append(data.Qualities, q)
+				}
 				break
 			}
 		}
