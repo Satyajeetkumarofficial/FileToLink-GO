@@ -4,6 +4,7 @@ services:
     env: docker
     plan: free
     dockerfilePath: ./Dockerfile
+    healthCheckPath: /?json=true
     envVars:
       - key: API_ID
         sync: false
@@ -12,6 +13,20 @@ services:
       - key: BOT_TOKEN
         sync: false
       - key: LOG_CHANNEL
+        sync: false
+      - key: FREE_DAILY_LIMIT
+        sync: false
+      - key: FREE_LINK_DAYS
+        sync: false
+      - key: PREMIUM_LINK_DAYS
+        sync: false
+      - key: REFERRAL_DAYS
+        sync: false
+      - key: FSUB_LINK
+        sync: false
+      - key: TRUST_PROXY
+        sync: false
+      - key: ADMIN_PASSWORD
         sync: false
       - key: DATABASE_URI
         sync: false
@@ -33,3 +48,15 @@ services:
         value: "False"
       - key: ISGD
         value: "False"
+      - key: DC_CONNS
+        value: "2"
+      - key: STREAM_CONCURRENCY
+        value: "4"
+      - key: STREAM_PREFETCH
+        value: "4"
+      - key: CLIENT_MAX_FETCHES
+        value: "16"
+      - key: MAX_STREAMS_PER_IP
+        value: "8"
+      - key: MULTI_TOKEN1
+        sync: false

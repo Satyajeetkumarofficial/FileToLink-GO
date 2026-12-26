@@ -12,7 +12,7 @@ const (
 ⚡ ɪɴsᴛᴀɴᴛ ʟɪɴᴋs, ɴᴏ ᴡᴀɪᴛɪɴɢ
 🎬 ᴡᴀᴛᴄʜ ɪɴ ʙʀᴏᴡsᴇʀ, ɴᴏ ᴀᴘᴘ ɴᴇᴇᴅᴇᴅ
 🎧 ᴍᴜʟᴛɪ-ᴀᴜᴅɪᴏ + ᴇxᴛᴇʀɴᴀʟ sᴜʙᴛɪᴛʟᴇs
-📥 ʀᴇsᴜᴍᴀʙʟᴇ ᴅᴏᴡɴʟᴏᴀᴅs (ᴡᴏʀᴋs ᴡɪᴛʜ ꜰ2ʟ ᴀᴘᴘ)
+📥 ʀᴇsᴜᴍᴀʙʟᴇ ᴅᴏᴡɴʟᴏᴀᴅs (ᴡᴏʀᴋs ᴡɪᴛʜ ɪᴅᴍ / 1ᴅᴍ)
 🚀 ᴍᴜʟᴛɪ-ᴄʟɪᴇɴᴛ ʟᴏᴀᴅ ʙᴀʟᴀɴᴄɪɴɢ
 🔒 sᴀꜰᴇ ᴀɴᴅ ᴘʀɪᴠᴀᴛᴇ</blockquote>
 
@@ -21,7 +21,9 @@ const (
 <b>②</b> ɢᴇᴛ ʏᴏᴜʀ ʟɪɴᴋs 🔗
 <b>③</b> sᴛʀᴇᴀᴍ ᴏʀ ᴅᴏᴡɴʟᴏᴀᴅ ᴀɴʏᴡʜᴇʀᴇ 🌍
 
-<i>💫 ᴊᴜsᴛ ᴅʀᴏᴘ ᴀ ꜰɪʟᴇ ᴛᴏ ʙᴇɢɪɴ !</i>`
+<i>💫 ᴊᴜsᴛ ᴅʀᴏᴘ ᴀ ꜰɪʟᴇ ᴛᴏ ʙᴇɢɪɴ !</i>
+
+<b>⚡ Powered By ProXBotz</b>`
 
 	// fmt: user id, user mention
 	logNewUserText = `<b>🆕 #ɴᴇᴡ_ᴜsᴇʀ</b>
@@ -57,7 +59,6 @@ const (
 	contactAdmin = "@Satyajeetkumarofficial"
 
 	banNotice = "🚫 <b>You have been banned from this bot.</b>\n\n" +
-		"Reason: you sent <b>NSFW / adult content</b>, which is not allowed here.\n" +
 		"%s" +
 		"If you think this is a mistake, contact the admin: " + contactAdmin
 
@@ -66,5 +67,4 @@ const (
 		"2️⃣ Then click <b>I've Joined</b> to continue."
 
 	updateChannelURL = "https://t.me/ProXBotz"
-	f2lAppURL        = "https://t.me/ProXBotz"
 )

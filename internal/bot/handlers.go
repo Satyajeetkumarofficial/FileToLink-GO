@@ -13,6 +13,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
 
+	"github.com/Satyajeetkumarofficial/FileToLink-GO/internal/db"
 	"github.com/Satyajeetkumarofficial/FileToLink-GO/internal/media"
 	"github.com/Satyajeetkumarofficial/FileToLink-GO/internal/util"
 )
@@ -44,7 +45,8 @@ func (b *Bot) onMessage(ctx context.Context, e tg.Entities, u *tg.UpdateNewMessa
 		b.command(ctx, user, msg, cmd, args)
 		return
 	}
-	if msg.Media != nil {
+	switch msg.Media.(type) { // text with a link preview is not a file
+	case *tg.MessageMediaDocument, *tg.MessageMediaPhoto:
 		b.handleFile(ctx, user, msg)
 	}
 }
@@ -65,8 +67,13 @@ func parseCommand(text string) (cmd string, args []string, ok bool) {
 }
 
 func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string, args []string) {
+	if id, ok := strings.CutPrefix(cmd, "delete_"); ok {
+		b.cmdDelete(ctx, user, msg.ID, id)
+		return
+	}
 	switch cmd {
 	case "start":
+		b.trackReferral(ctx, user, args)
 		b.cmdStart(ctx, user)
 	case "how":
 		b.reply(ctx, user, msg.ID, howText)
@@ -75,6 +82,32 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 	case "about":
 		b.reply(ctx, user, msg.ID, fmt.Sprintf("<b>🤖 About</b>\n\nName: <b>%s</b>\nUsername: @%s\nFunction: File → direct stream/download link",
 			html.EscapeString(b.me.FirstName), b.me.Username))
+	case "mystats":
+		b.cmdMyStats(ctx, user, msg.ID)
+	case "refer":
+		b.cmdRefer(ctx, user, msg.ID)
+	case "analytics":
+		b.cmdAnalytics(ctx, user, msg.ID)
+	case "addquality", "aq", "playlist":
+		b.cmdAddQuality(ctx, user, msg.ID)
+	case "myplan":
+		b.cmdMyPlan(ctx, user, msg.ID)
+	case "batch":
+		b.cmdBatch(ctx, user, msg.ID)
+	case "lock":
+		b.cmdLock(ctx, user, msg, args, true)
+	case "unlock":
+		b.cmdLock(ctx, user, msg, args, false)
+	case "done":
+		b.cmdDone(ctx, user, msg.ID)
+	case "cancel":
+		b.cmdCancel(ctx, user, msg.ID)
+	case "myfiles":
+		b.cmdMyFiles(ctx, user, msg.ID)
+	case "addpremium":
+		b.cmdPremium(ctx, user, msg, args, true)
+	case "removepremium":
+		b.cmdPremium(ctx, user, msg, args, false)
 	case "ping":
 		b.cmdPing(ctx, user, msg.ID)
 	case "stats":
@@ -144,8 +177,11 @@ func (b *Bot) banNotice(ctx context.Context, user usr, replyTo int) {
 // ───────────────────────── force-subscribe ─────────────────────────
 
 func (b *Bot) isSubscribed(ctx context.Context, user usr) bool {
-	if b.fsubCh == nil {
+	if b.Cfg.FsubChannel == 0 || b.isAdmin(user) {
 		return true
+	}
+	if b.fsubCh == nil {
+		return false
 	}
 	res, err := b.api.ChannelsGetParticipant(ctx, &tg.ChannelsGetParticipantRequest{
 		Channel:     b.fsubCh,
@@ -155,7 +191,7 @@ func (b *Bot) isSubscribed(ctx context.Context, user usr) bool {
 		if tgerr.Is(err, "USER_NOT_PARTICIPANT") {
 			return false
 		}
-		return true // can't check (e.g. bot not admin) -> let the user through
+		return false // cannot verify: keep the gate closed
 	}
 	switch p := res.Participant.(type) {
 	case *tg.ChannelParticipantLeft:
@@ -167,18 +203,12 @@ func (b *Bot) isSubscribed(ctx context.Context, user usr) bool {
 }
 
 func (b *Bot) sendFsub(ctx context.Context, user usr, replyTo int) {
-	link := fmt.Sprintf("https://t.me/%s", strings.TrimLeft(strconv.FormatInt(b.Cfg.FsubChannel, 10), "@"))
-	if inv, err := b.api.MessagesExportChatInvite(ctx, &tg.MessagesExportChatInviteRequest{
-		Peer: &tg.InputPeerChannel{ChannelID: b.fsubCh.ChannelID, AccessHash: b.fsubCh.AccessHash},
-	}); err == nil {
-		if ex, ok := inv.(*tg.ChatInviteExported); ok {
-			link = ex.Link
-		}
+	link := b.fsubLink(ctx)
+	joined := markup.Row(markup.Callback("✅ I've Joined", []byte("check_fsub")))
+	kb := markup.InlineKeyboard(joined)
+	if link != "" {
+		kb = markup.InlineKeyboard(markup.Row(markup.URL("🔔 Join Channel", link)), joined)
 	}
-	kb := markup.InlineKeyboard(
-		markup.Row(markup.URL("🔔 Join Channel", link)),
-		markup.Row(markup.Callback("✅ I've Joined", []byte("check_fsub"))),
-	)
 	_, _ = b.send(ctx, user.peer(), fsubText, sendOpts{reply: replyTo, markup: kb})
 }
 
@@ -218,6 +248,7 @@ func (b *Bot) cmdPing(ctx context.Context, user usr, replyTo int) {
 // ───────────────────────── file → link ─────────────────────────
 
 func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
+	defer trackUpload(user.ID)()
 	if !b.isSubscribed(ctx, user) {
 		b.sendFsub(ctx, user, msg.ID)
 		return
@@ -226,6 +257,19 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 	if isNew, err := b.DB.EnsureUser(ctx, user.ID, user.Name, user.Hash); err == nil && isNew {
 		b.Notify(fmt.Sprintf(logNewUserText, user.ID, user.mention()))
 	}
+
+	premium := b.isAdmin(user) || b.DB.IsPremium(ctx, user.ID)
+	if !premium && !b.DB.UseQuota(ctx, user.ID, b.Cfg.FreeDailyLimit) {
+		b.reply(ctx, user, msg.ID, fmt.Sprintf("⛔ Daily free limit (%d files) reached. Try tomorrow or get Premium.", b.Cfg.FreeDailyLimit))
+		return
+	}
+
+	delivered := false
+	defer func() {
+		if !delivered && !premium {
+			b.DB.RefundQuota(context.Background(), user.ID)
+		}
+	}()
 
 	statusID, err := b.send(ctx, user.peer(), "<i>Processing...</i>", sendOpts{reply: msg.ID})
 	if err != nil || statusID == 0 {
@@ -248,15 +292,22 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 	if r := []rune(caption); len(r) > 1024 {
 		caption = string(r[:1024])
 	}
-	upd, err := b.api.MessagesSendMedia(ctx, &tg.MessagesSendMediaRequest{
+	sendReq := &tg.MessagesSendMediaRequest{
 		Peer:     b.logPeer(),
 		Media:    in.Media,
 		Message:  caption,
 		RandomID: randID(),
+	}
+	var upd tg.UpdatesClass
+	err = retryFlood(ctx, func() error {
+		var e error
+		upd, e = b.api.MessagesSendMedia(ctx, sendReq) // same RandomID: safe to repeat
+		return e
 	})
 	if err != nil {
 		slog.Error("send to log channel", "err", err)
-		fail("<i>Sorry, an error occurred while generating the link:</i> " + html.EscapeString(err.Error()))
+		slog.Error("link generation", "err", err)
+		fail("<i>Sorry, something went wrong. Please try again.</i>")
 		return
 	}
 	logID := msgIDFromUpdates(upd)
@@ -265,15 +316,27 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 		return
 	}
 
-	hash := media.Hash(b.Cfg.HashSecret, in.Info.MediaID)
+	b.Pool.WarmUp(in.Info.DCID, logID) // open DC connections now, so the first click is fast
+
+	days := b.Cfg.FreeLinkDays
+	if premium {
+		days = b.Cfg.PremiumLinkDays
+	}
+	expires := time.Now().AddDate(0, 0, days)
+	hash := media.ExpiringHash(b.Cfg.HashSecret, in.Info.MediaID, expires)
+	validity := fmt.Sprintf("%d days", days)
 	stream := fmt.Sprintf("%swatch/%d?hash=%s", b.Cfg.URL, logID, hash)
 	download := fmt.Sprintf("%s%d?hash=%s", b.Cfg.URL, logID, hash)
-	if b.Short.Enabled() {
+	item := db.Quality{Msg: logID, Watch: stream, Down: download, Size: util.HumanBytes(in.Info.Size)}
+	if !premium && b.Short.Enabled() {
 		stream = b.Short.Short(ctx, stream)
 		download = b.Short.Short(ctx, download)
 	}
 
 	safeName := html.EscapeString(name)
+	b.DB.SaveFile(ctx, db.File{ID: logID, User: user.ID, Name: name, Link: stream, At: time.Now(), Expires: expires})
+	delivered = true
+	b.rewardReferrer(ctx, user)
 
 	// log-channel record with quick buttons
 	_, _ = b.send(ctx, b.logPeer(),
@@ -283,20 +346,25 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 			markup.URL("🖥️ Watch online 🖥️", stream),
 		)})
 
+	if b.addToPlaylist(ctx, user, statusID, name, item) {
+		return
+	}
+
 	dl, st := html.EscapeString(download), html.EscapeString(stream)
-	text := fmt.Sprintf("<blockquote>▶ <b>File Name :</b> <i>%s</i>\n\n▶ <b>File Size :</b> %s</blockquote>\n\n"+
+	text := fmt.Sprintf("<blockquote>▶ <b>File Name :</b> <i>%s</i>\n\n▶ <b>File Size :</b> %s\n\n▶ <b>Validity :</b> %s</blockquote>\n\n"+
 		"<blockquote>➞ <b>Download :</b> <a href=\"%s\">%s</a>\n\n➞ <b>Watch Online :</b> <a href=\"%s\">%s</a></blockquote>\n\n"+
-		"💡 <i>Tip: Download faster with <a href=\"%s\">F2L Downloader</a> (PC / Android)</i>\n\n"+
+		"💡 <i>Tip :- Use IDM (For PC) or 1DM (For Mobile) To Download With Maximum Speed</i>\n\n"+
 		"<blockquote>CC : @%s</blockquote>",
-		safeName, util.HumanBytes(in.Info.Size), dl, dl, st, st, f2lAppURL, b.me.Username)
+		safeName, util.HumanBytes(in.Info.Size), validity, dl, dl, st, st, b.me.Username)
 
 	kb := markup.InlineKeyboard(
 		markup.Row(markup.URL("⬇ Download", download), markup.URL("▶ Watch", stream)),
 		markup.Row(markup.Callback("⌫ Delete", []byte(fmt.Sprintf("rv_%d_%d", logID, user.ID)))),
 	)
-	if err := b.edit(ctx, user.peer(), statusID, text, kb); err != nil {
+	if err := retryFlood(ctx, func() error { return b.edit(ctx, user.peer(), statusID, text, kb) }); err != nil {
 		slog.Error("edit status", "err", err)
-		fail("<i>Sorry, an error occurred while generating the link:</i> " + html.EscapeString(err.Error()))
+		slog.Error("link generation", "err", err)
+		fail("<i>Sorry, something went wrong. Please try again.</i>")
 	}
 }
 
@@ -325,12 +393,14 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 	}
 
 	if !b.isAdmin(user) && b.DB.IsBanned(ctx, user.ID) {
-		b.answer(ctx, q, "🚫 You are banned (NSFW content). Contact "+contactAdmin, true)
+		b.answer(ctx, q, "🚫 You are banned. Contact "+contactAdmin, true)
 		return
 	}
 
 	data := string(q.Data)
 	switch {
+	case strings.HasPrefix(data, "pq_"):
+		b.cbQuality(ctx, q, user, data)
 	case data == "check_fsub":
 		b.cbFsub(ctx, q, user)
 	case strings.HasPrefix(data, "rv_"):
@@ -370,9 +440,12 @@ func (b *Bot) cbRevoke(ctx context.Context, q *tg.UpdateBotCallbackQuery, user u
 		if _, err := b.api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
 			Channel: b.logCh, ID: []int{logID},
 		}); err != nil {
-			b.answer(ctx, q, "Failed to revoke: "+err.Error(), true)
+			slog.Error("revoke", "err", err)
+			b.answer(ctx, q, "Failed to revoke, please try again.", true)
 			return
 		}
+		b.DB.DeleteFile(ctx, logID)
+		forgetPending(user.ID, logID)
 		b.Pool.Forget(logID) // links die immediately, not after the metadata cache expires
 		b.answer(ctx, q, "🗑 Revoked — links are now dead.", true)
 		_ = b.edit(ctx, user.peer(), q.MsgID,
@@ -382,4 +455,26 @@ func (b *Bot) cbRevoke(ctx context.Context, q *tg.UpdateBotCallbackQuery, user u
 	// first tap arms it
 	b.revokes.Store(key, time.Now().Add(revokeWindow))
 	b.answer(ctx, q, fmt.Sprintf("⚠️ Tap Delete again within %ds to permanently delete this file.", int(revokeWindow.Seconds())), true)
+}
+
+// retryFlood runs fn and, on FLOOD_WAIT up to 60 s, sleeps the demanded time and retries
+// (max 5 times) instead of surfacing the error to the user.
+func retryFlood(ctx context.Context, fn func() error) error {
+	var err error
+	for i := 0; i < 5; i++ {
+		if err = fn(); err == nil {
+			return nil
+		}
+		d, ok := tgerr.AsFloodWait(err)
+		if !ok || d > 60*time.Second {
+			return err
+		}
+		slog.Warn("flood wait, retrying", "wait", d)
+		select {
+		case <-time.After(d + 300*time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return err
 }

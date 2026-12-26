@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/Satyajeetkumarofficial/FileToLink-GO/internal/db"
 	"embed"
 	"html/template"
 	"net/url"
@@ -32,6 +33,9 @@ func set(v ...string) map[string]bool {
 type pageData struct {
 	FileName, FileNameRaw, FileURL, WatchURL, MoviURL, MoviCDN, MoviSRI string
 	DLURL, FileSize, FileUniqueID, FileExt, MimeType, MediaType         string
+	PL                                                                  string
+	Msg                                                                 int
+	Qualities                                                           []db.Quality
 	IsVideo, IsAudio                                                    bool
 }
 
@@ -84,7 +88,7 @@ func (s *Server) buildPage(fi *media.FileInfo, id int, hash string) (tmpl string
 		MoviCDN:      s.cfg.MoviSrc,
 		MoviSRI:      s.cfg.MoviSRI,
 		FileSize:     util.HumanBytes(fi.Size),
-		FileUniqueID: media.Hash(s.cfg.HashSecret, fi.MediaID) + itoa(id),
+		FileUniqueID: media.Hash("resume|"+s.cfg.HashSecret, fi.MediaID) + itoa(id),
 		FileExt:      "FILE",
 		MimeType:     mt,
 		MediaType:    mtype,

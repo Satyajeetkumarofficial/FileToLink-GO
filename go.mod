@@ -1,5 +1,8 @@
 module github.com/Satyajeetkumarofficial/FileToLink-GO
 
+// +heroku goVersion go1.25
+// +heroku install .
+
 go 1.24
 
 require (

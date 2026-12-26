@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -40,6 +42,13 @@ func main() {
 	}
 	fmt.Println("\n████ █ ████ File 2 Link ™ (Go) ████ █ ████")
 
+	// Heroku/Koyeb kill the process when RSS passes the plan quota (R14). A soft GC limit
+	// makes the runtime collect and return memory before that. GOMEMLIMIT env wins if set.
+	if os.Getenv("GOMEMLIMIT") == "" && cfg.MemLimitMB > 0 {
+		debug.SetMemoryLimit(int64(cfg.MemLimitMB) << 20)
+		slog.Info("memory limit set", "mb", cfg.MemLimitMB, "stream_buffer_mb", cfg.BufferMB)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -53,17 +62,30 @@ func main() {
 		database.Close(c)
 	}()
 
+	// A wanted restart (auto, /restart, network error) re-executes the binary in place.
+	// Just exiting is not enough: Railway's default "On Failure" policy (and others like
+	// it) leaves a process that exited with code 0 stopped.
+	var again atomic.Bool
+	restart := func() { again.Store(true); stop() }
+
 	started := time.Now()
 	pool := worker.NewPool()
-	tune := worker.Tuning{Concurrency: cfg.StreamConcurrency, Prefetch: cfg.StreamPrefetch, ClientFetchs: cfg.ClientMaxFetches}
+	tune := worker.Tuning{Concurrency: cfg.StreamConcurrency, Prefetch: cfg.StreamPrefetch, ClientFetchs: cfg.ClientMaxFetches, DCConns: cfg.DCConns, BufferChunks: cfg.BufferMB}
 
 	b := &bot.Bot{
-		Cfg: cfg, DB: database, Pool: pool, Started: started, Shutdown: stop,
+		Cfg: cfg, DB: database, Pool: pool, Started: started, Shutdown: restart,
 		Short: shortener.New(cfg.ISGD, cfg.Shortlink, cfg.ShortlinkURL, cfg.ShortlinkAPI),
 	}
-	sup := &supervisor.Supervisor{Active: pool.Active, Notify: b.Notify, Shutdown: stop}
+	sup := &supervisor.Supervisor{Active: pool.Active, Notify: b.Notify, Shutdown: restart}
 	srv := web.New(cfg, pool, started)
 	srv.OnFatalError = sup.OnError
+	srv.Playlist = database.Playlist
+	srv.DB = database
+	srv.OnServed = func(id, views, downloads int, bytes int64) {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		database.AddStats(c, id, views, downloads, bytes)
+	}
 
 	var wg sync.WaitGroup
 	_ = os.MkdirAll("sessions", 0o700)
@@ -116,7 +138,7 @@ func main() {
 			go selfPing(ctx, cfg)
 			if cfg.AutoRestart {
 				slog.Info("Auto Restart: ON", "interval", restartInterval)
-				go autoRestart(ctx, pool, b, stop)
+				go autoRestart(ctx, pool, b, restart)
 			} else {
 				slog.Info("Auto Restart: OFF")
 			}
@@ -146,17 +168,63 @@ func main() {
 	case <-done:
 	case <-time.After(10 * time.Second):
 	}
+	if again.Load() {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		database.Close(c) // Exec skips deferred calls
+		cancel()
+		exe, err := os.Executable()
+		if err == nil {
+			slog.Info("restarting process in place")
+			err = syscall.Exec(exe, os.Args, os.Environ())
+		}
+		fatal(fmt.Errorf("restart: %w", err)) // non-zero exit, so the platform restarts us
+	}
 	slog.Info("shutdown complete. bye 👋")
 }
 
+// helperSem limits how many helper clients connect/log in at once. 20+ bots doing the
+// DC migration + auth key exchange together starve the small dyno CPU and several of
+// them time out ("migrate to dc: context deadline exceeded") and get dropped.
+var helperSem = make(chan struct{}, 4)
+
+// runHelper keeps one helper bot alive: staggered start, and a retry with backoff if the
+// start fails or the connection is lost, so a slow boot never loses a bot for good.
 func runHelper(ctx context.Context, cfg *config.Config, pool *worker.Pool, tune worker.Tuning, id int, token string) {
-	slog.Info("starting helper client", "id", id)
+	for attempt := 1; ctx.Err() == nil; attempt++ {
+		slog.Info("starting helper client", "id", id, "attempt", attempt)
+		err := runHelperOnce(ctx, cfg, pool, tune, id, token)
+		if ctx.Err() != nil {
+			return
+		}
+		slog.Error("helper client failed (is it admin in LOG_CHANNEL?)", "id", id, "attempt", attempt, "err", err)
+		wait := time.Duration(attempt) * 15 * time.Second
+		if wait > 2*time.Minute {
+			wait = 2 * time.Minute
+		}
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func runHelperOnce(ctx context.Context, cfg *config.Config, pool *worker.Pool, tune worker.Tuning, id int, token string) error {
+	select {
+	case helperSem <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	var once sync.Once
+	release := func() { once.Do(func() { <-helperSem }) }
+	defer release()
+
 	c := telegram.NewClient(cfg.APIID, cfg.APIHash, telegram.Options{
 		NoUpdates:      true,
 		SessionStorage: &telegram.FileSessionStorage{Path: fmt.Sprintf("sessions/%s_%d.session", cfg.Session, id)},
 		Logger:         zap.NewNop(),
 	})
-	err := c.Run(ctx, func(ctx context.Context) error {
+	return c.Run(ctx, func(ctx context.Context) error {
 		if err := ensureBot(ctx, c, token); err != nil {
 			return err
 		}
@@ -166,13 +234,11 @@ func runHelper(ctx context.Context, cfg *config.Config, pool *worker.Pool, tune 
 		}
 		pool.Add(w)
 		defer pool.Remove(id)
+		release() // connected: let the next bot start
 		slog.Info("helper client ready", "id", id)
 		<-ctx.Done()
 		return nil
 	})
-	if err != nil && ctx.Err() == nil {
-		slog.Error("helper client failed - skipped for load balancing (is it admin in LOG_CHANNEL?)", "id", id, "err", err)
-	}
 }
 
 func ensureBot(ctx context.Context, c *telegram.Client, token string) error {
@@ -205,7 +271,7 @@ func autoRestart(ctx context.Context, pool *worker.Pool, b *bot.Bot, stop func()
 	now := time.Now().In(supervisor.IST()).Format("02-01-2006 | 03:04:05 PM")
 	b.Notify(fmt.Sprintf("♻️ <b>Auto Restart Triggered</b>\n\n⏰ Time: <code>%s</code>\n🕕 Interval: <code>%d Hours</code>", now, int(restartInterval.Hours())))
 	slog.Info("restarting bot", "after", restartInterval)
-	stop() // clean exit; platform supervisor respawns the process
+	stop() // main re-executes the process
 }
 
 // selfPing keeps free-tier hosts awake.

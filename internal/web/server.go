@@ -3,6 +3,7 @@
 package web
 
 import (
+	"github.com/Satyajeetkumarofficial/FileToLink-GO/internal/db"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +25,26 @@ import (
 	"github.com/Satyajeetkumarofficial/FileToLink-GO/internal/worker"
 )
 
+const (
+	slotWait     = 45 * time.Second // queue for a free stream slot before "busy"
+	writeTimeout = 5 * time.Minute  // client reading nothing this long is dropped (it can resume)
+)
+
+// deadlineWriter renews the write deadline before every chunk, so a dead or frozen client
+// cannot keep its slot and buffers forever.
+type deadlineWriter struct {
+	w    http.ResponseWriter
+	rc   *http.ResponseController
+	sent int64
+}
+
+func (d *deadlineWriter) Write(b []byte) (int, error) {
+	_ = d.rc.SetWriteDeadline(time.Now().Add(writeTimeout))
+	n, err := d.w.Write(b)
+	d.sent += int64(n)
+	return n, err
+}
+
 // Server is the HTTP front-end.
 type Server struct {
 	cfg   *config.Config
@@ -31,6 +53,15 @@ type Server struct {
 
 	// OnFatalError is called for unexpected errors (auto-restart detection).
 	OnFatalError func(err error, ctx string)
+
+	// DB backs link passwords and the admin panel.
+	DB *db.DB
+
+	// Playlist looks up a quality playlist by token.
+	Playlist func(ctx context.Context, token string) []db.Quality
+
+	// OnServed records per-file traffic.
+	OnServed func(id, views, downloads int, bytes int64)
 
 	slots chan struct{}
 	ipMu  sync.Mutex
@@ -70,13 +101,21 @@ func (s *Server) Run(ctx context.Context) error {
 var idRe = regexp.MustCompile(`^(\d+)(?:/.*)?$`)
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	isPage := false
+	for _, pre := range []string{"/watch/", "/stream/", "/movi/", "/download/", "/view/"} {
+		isPage = isPage || strings.HasPrefix(r.URL.Path, pre)
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && !(r.Method == http.MethodPost && isPage) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	p := strings.TrimPrefix(r.URL.Path, "/")
 	if p == "" {
 		s.home(w, r)
+		return
+	}
+	if p == "admin" {
+		s.admin(w, r)
 		return
 	}
 	switch {
@@ -183,11 +222,27 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 		s.fail(w, r, err)
 		return
 	}
-	if !media.ValidHash(s.cfg.HashSecret, fi.MediaID, hash) {
-		http.Error(w, "Invalid link hash", http.StatusForbidden)
+	base, key, _ := strings.Cut(hash, "~")
+	if !media.ValidHash(s.cfg.HashSecret, fi.MediaID, base) {
+		http.Error(w, "Invalid or expired link", http.StatusForbidden)
 		return
 	}
+	if !s.unlock(w, r, id, base, key) {
+		return
+	}
+	if s.OnServed != nil && r.Method == http.MethodGet {
+		go s.OnServed(id, 1, 0, 0)
+	}
 	_, data := s.buildPage(fi, id, hash)
+	if pl := r.URL.Query().Get("pl"); pl != "" && s.Playlist != nil {
+		items := s.Playlist(r.Context(), pl)
+		for _, it := range items {
+			if it.Msg == id { // only show a playlist that contains this file
+				data.PL, data.Msg, data.Qualities = pl, id, items
+				break
+			}
+		}
+	}
 	tmpl := "dl.html"
 	if watch && (data.IsVideo || data.IsAudio) {
 		tmpl = "movi.html"
@@ -209,7 +264,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		if s.OnFatalError != nil {
 			go s.OnFatalError(err, "route_handler")
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 	}
 }
 
@@ -253,7 +308,14 @@ func parseRange(h string, size int64) (int64, int64, error) {
 	return start, min(end, size-1), nil
 }
 
+var onRailway = os.Getenv("RAILWAY_ENVIRONMENT") != ""
+
 func clientIP(r *http.Request) string {
+	// Railway's edge overwrites X-Real-IP with the client address; the last X-Forwarded-For
+	// entry there can be a proxy, which would make unrelated users share one per-IP limit.
+	if ip := r.Header.Get("X-Real-IP"); onRailway && ip != "" {
+		return ip
+	}
 	// PaaS routers append the real client IP as the LAST X-Forwarded-For entry.
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 		parts := strings.Split(xff, ",")
@@ -274,6 +336,11 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 	}
 	isHead := r.Method == http.MethodHead
 	ip := clientIP(r)
+	if !s.cfg.TrustProxy {
+		if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			ip = h
+		}
+	}
 
 	if !isHead {
 		s.ipMu.Lock()
@@ -295,10 +362,14 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 			s.ipMu.Unlock()
 		}()
 
+		wait := time.NewTimer(slotWait)
+		defer wait.Stop()
 		select {
 		case s.slots <- struct{}{}:
 			defer func() { <-s.slots }()
-		default:
+		case <-r.Context().Done():
+			return
+		case <-wait.C:
 			w.Header().Set("Retry-After", "2")
 			http.Error(w, "Server busy, retry shortly", http.StatusServiceUnavailable)
 			return
@@ -317,16 +388,35 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 		s.fail(w, r, err)
 		return
 	}
-	if !media.ValidHash(s.cfg.HashSecret, fi.MediaID, hash) {
-		http.Error(w, "Invalid link hash", http.StatusForbidden)
+	base, key, _ := strings.Cut(hash, "~")
+	if !media.ValidHash(s.cfg.HashSecret, fi.MediaID, base) {
+		http.Error(w, "Invalid or expired link", http.StatusForbidden)
 		return
+	}
+	if s.DB != nil {
+		pass, err := s.DB.FilePass(r.Context(), id)
+		if err != nil {
+			http.Error(w, "Please retry", http.StatusServiceUnavailable)
+			return
+		}
+		if pass != "" && key != media.PassKey(s.cfg.HashSecret, id, pass) {
+			// locked: send the visitor to the password page
+			http.Redirect(w, r, s.cfg.URL+"watch/"+strconv.Itoa(id)+"?hash="+url.QueryEscape(base), http.StatusSeeOther)
+			return
+		}
 	}
 	if fi.Size <= 0 {
 		http.Error(w, "Empty file", http.StatusNotFound)
 		return
 	}
 
+	// Strong validator: lets Chrome & co. resume an interrupted download (they refuse to
+	// without an ETag / Last-Modified) and honour If-Range.
+	etag := fmt.Sprintf(`"%v-%d"`, fi.MediaID, fi.Size)
 	rangeHdr := r.Header.Get("Range")
+	if ir := r.Header.Get("If-Range"); ir != "" && ir != etag {
+		rangeHdr = "" // file changed (or unknown validator): send it whole, as RFC 9110 says
+	}
 	from, until, err := parseRange(rangeHdr, fi.Size)
 	if err != nil {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", fi.Size))
@@ -345,7 +435,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 	clean := strings.ReplaceAll(name, `"`, "_")
 	disp := `attachment; filename="` + clean + `"`
 	if !isASCII(clean) {
-		disp = "attachment; filename*=UTF-8''" + url.PathEscape(clean)
+		disp = "attachment; filename*=UTF-8''" + strings.ReplaceAll(url.QueryEscape(clean), "+", "%20")
 	}
 
 	h := w.Header()
@@ -353,6 +443,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 	h.Set("Content-Length", strconv.FormatInt(until-from+1, 10))
 	h.Set("Content-Disposition", disp)
 	h.Set("Accept-Ranges", "bytes")
+	h.Set("ETag", etag)
 	h.Set("Cache-Control", "no-store")
 	status := http.StatusOK
 	if rangeHdr != "" {
@@ -378,7 +469,19 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 		flush() // headers hit the wire now => browser starts the download immediately
 		return nil
 	}
-	err = wk.Stream(r.Context(), fi, from, until, w, flush, begin)
+	rc := http.NewResponseController(w)
+	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }() // keep-alive reuses the connection
+	out := &deadlineWriter{w: w, rc: rc}
+	t0 := time.Now()
+	err = s.pool.Stream(r.Context(), wk, fi, from, until, out, flush, begin)
+	if s.OnServed != nil {
+		downloads := 0
+		if from == 0 {
+			downloads = 1
+		}
+		go s.OnServed(id, 0, downloads, out.sent)
+	}
+	slog.Info("stream end", "msg", id, "from", from, "sent", out.sent, "want", until-from+1, "sec", int(time.Since(t0).Seconds()), "ip", ip)
 	switch {
 	case err == nil:
 	case errors.Is(err, context.Canceled) || r.Context().Err() != nil:
@@ -386,10 +489,10 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 	case !started:
 		// Nothing sent yet: reply with a real error instead of a hung tab.
 		slog.Error("stream failed before first byte", "msg", id, "err", err)
-		for _, k := range []string{"Content-Length", "Content-Disposition", "Content-Range", "Content-Type"} {
+		for _, k := range []string{"Content-Length", "Content-Disposition", "Content-Range", "Content-Type", "ETag"} {
 			h.Del(k)
 		}
-		http.Error(w, "Telegram fetch failed: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, "Telegram fetch failed, please retry", http.StatusBadGateway)
 		if s.OnFatalError != nil {
 			go s.OnFatalError(err, "stream")
 		}

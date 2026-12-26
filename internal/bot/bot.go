@@ -71,7 +71,7 @@ func (b *Bot) Attach(ctx context.Context, c *telegram.Client) error {
 	}
 	if b.Cfg.FsubChannel != 0 {
 		if b.fsubCh, err = worker.ResolveChannel(ctx, b.api, config.ChannelID(b.Cfg.FsubChannel)); err != nil {
-			slog.Warn("FSUB_CHANNEL unreachable - force-subscribe will be skipped", "err", err)
+			slog.Warn("FSUB_CHANNEL unreachable - users are blocked until the bot can access it", "err", err)
 		}
 	}
 	return nil

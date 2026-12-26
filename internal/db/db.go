@@ -58,6 +58,7 @@ func Connect(ctx context.Context, uri, name string) (*DB, error) {
 	d.client = c
 	d.users = c.Database(name).Collection("users")
 	d.bans = c.Database(name).Collection("banned_users")
+	d.ensureIndexes(ctx)
 	return d, nil
 }
 

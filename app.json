@@ -43,7 +43,8 @@
     },
     "ADMINS": {
       "description": "space-separated admin user IDs",
-      "required": false
+      "required": false,
+      "value": "Satyajeetkumarofficial"
     },
     "FSUB_CHANNEL": {
       "description": "force-subscribe channel id, 0 = disabled",
@@ -61,7 +62,7 @@
       "value": "1200"
     },
     "AUTO_RESTART": {
-      "description": "auto-restart every 12 hours, True/False",
+      "description": "graceful auto-restart every 3 hours (waits for active streams), True/False",
       "required": false,
       "value": "True"
     },
@@ -84,11 +85,84 @@
       "value": "False"
     },
     "HASH_SECRET": {
-      "description": "secret used to sign links (defaults to API_HASH)",
+      "description": "secret used to sign links",
+      "generator": "secret",
       "required": false
+    },
+    "DC_CONNS": {
+      "description": "TCP connections per bot to each foreign DC (more = faster, more RAM/CPU)",
+      "required": false,
+      "value": "3"
+    },
+    "STREAM_CONCURRENCY": {
+      "description": "chunks in flight per download stream",
+      "required": false,
+      "value": "6"
+    },
+    "STREAM_PREFETCH": {
+      "description": "chunks buffered per download stream",
+      "required": false,
+      "value": "4"
+    },
+    "CLIENT_MAX_FETCHES": {
+      "description": "simultaneous getFile calls per bot on its home DC",
+      "required": false,
+      "value": "16"
+    },
+    "MAX_ACTIVE_STREAMS": {
+      "description": "global cap of live HTTP streams",
+      "required": false,
+      "value": "24"
+    },
+    "MAX_STREAMS_PER_IP": {
+      "description": "cap of parallel streams per client IP",
+      "required": false,
+      "value": "16"
+    },
+    "BUFFER_MB": {
+      "description": "RAM budget (MB) for buffered stream chunks across all streams (lower = less memory)",
+      "required": false,
+      "value": "96"
+    },
+    "MEM_LIMIT_MB": {
+      "description": "soft Go memory limit in MB (set below your dyno quota, Basic = 512)",
+      "required": false,
+      "value": "400"
     },
     "MULTI_TOKEN1": {
       "description": "extra bot token for load balancing (must be admin in LOG_CHANNEL)",
+      "required": false
+    },
+    "FREE_DAILY_LIMIT": {
+      "description": "free files per day",
+      "required": false,
+      "value": "10"
+    },
+    "FREE_LINK_DAYS": {
+      "description": "free link validity in days",
+      "required": false,
+      "value": "7"
+    },
+    "PREMIUM_LINK_DAYS": {
+      "description": "premium link validity in days",
+      "required": false,
+      "value": "30"
+    },
+    "REFERRAL_DAYS": {
+      "description": "premium days per invite",
+      "required": false,
+      "value": "1"
+    },
+    "FSUB_LINK": {
+      "description": "backup invite link",
+      "required": false
+    },
+    "TRUST_PROXY": {
+      "description": "True only behind a reverse proxy",
+      "required": false
+    },
+    "ADMIN_PASSWORD": {
+      "description": "enables /admin (user: admin)",
       "required": false
     }
   },

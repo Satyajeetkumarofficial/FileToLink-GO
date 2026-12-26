@@ -3,6 +3,7 @@
 package config
 
 import (
+	"log/slog"
 	"fmt"
 	"net/url"
 	"os"
@@ -23,6 +24,14 @@ type Admin struct {
 
 // Config holds every setting.
 type Config struct {
+	FreeDailyLimit int
+	FreeLinkDays   int
+	PremiumLinkDays int
+	ReferralDays    int
+	FsubLink       string
+	TrustProxy     bool
+	AdminPassword  string
+
 	Session  string
 	APIID    int
 	APIHash  string
@@ -60,6 +69,9 @@ type Config struct {
 	StreamConcurrency int
 	StreamPrefetch    int
 	ClientMaxFetches  int
+	DCConns           int
+	BufferMB          int
+	MemLimitMB        int
 	MaxActiveStreams  int
 	MaxStreamsPerIP   int
 }
@@ -122,10 +134,13 @@ func Load() (*Config, error) {
 		MoviSrc:      getenv("MOVI_SRC", "https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"),
 		PingInterval: time.Duration(getInt("PING_INTERVAL", 1200)) * time.Second,
 
-		StreamConcurrency: getInt("STREAM_CONCURRENCY", 3),
-		StreamPrefetch:    getInt("STREAM_PREFETCH", 2),
-		ClientMaxFetches:  getInt("CLIENT_MAX_FETCHES", 8),
-		MaxActiveStreams:  getInt("MAX_ACTIVE_STREAMS", 24),
+		StreamConcurrency: getInt("STREAM_CONCURRENCY", 6),
+		StreamPrefetch:    getInt("STREAM_PREFETCH", 3),
+		ClientMaxFetches:  getInt("CLIENT_MAX_FETCHES", 16),
+		DCConns:           getInt("DC_CONNS", 3),
+		BufferMB:          getInt("BUFFER_MB", 96),
+		MemLimitMB:        getInt("MEM_LIMIT_MB", 400),
+		MaxActiveStreams:  getInt("MAX_ACTIVE_STREAMS", 32),
 		MaxStreamsPerIP:   getInt("MAX_STREAMS_PER_IP", 16),
 	}
 	// MOVI_SRI: unset -> pinned default; set to "" -> integrity check disabled.
@@ -134,6 +149,20 @@ func Load() (*Config, error) {
 	} else {
 		c.MoviSRI = "sha384-MiadXwbnxmwu8zgutuLZHSnaqFF26QjXlnmi3y5MvCedBkHThmEs5+F+ZeRx9m+y"
 	}
+
+	c.FreeDailyLimit = getInt("FREE_DAILY_LIMIT", 10)
+	c.FreeLinkDays = getInt("FREE_LINK_DAYS", 7)
+	c.PremiumLinkDays = getInt("PREMIUM_LINK_DAYS", 30)
+	c.ReferralDays = getInt("REFERRAL_DAYS", 1)
+	c.AdminPassword = env("ADMIN_PASSWORD")
+	c.FsubLink = env("FSUB_LINK")
+	proxied := false
+	for _, k := range []string{"DYNO", "RENDER", "KOYEB_APP_NAME", "RAILWAY_ENVIRONMENT"} {
+		if os.Getenv(k) != "" {
+			proxied = true
+		}
+	}
+	c.TrustProxy = getBool("TRUST_PROXY", proxied)
 
 	c.APIID, _ = strconv.Atoi(env("API_ID"))
 	if c.APIID == 0 || c.APIHash == "" || c.BotToken == "" {
@@ -183,6 +212,9 @@ func Load() (*Config, error) {
 	}
 
 	// Links are signed with this secret; defaults to API_HASH (stable across restarts).
+	if os.Getenv("HASH_SECRET") == "" {
+		slog.Warn("HASH_SECRET not set: links are signed with API_HASH")
+	}
 	c.HashSecret = getenv("HASH_SECRET", c.APIHash)
 	return c, nil
 }
