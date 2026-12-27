@@ -22,10 +22,14 @@ var (
 	paidAt = map[int64]time.Time{}
 )
 
+func ownerKB() tg.ReplyMarkupClass {
+	return markup.InlineRow(markup.URL("💬 Contact Owner", "https://t.me/"+strings.TrimPrefix(contactAdmin, "@")))
+}
+
 // cmdBuy shows the QR image and UPI ID from the config.
 func (b *Bot) cmdBuy(ctx context.Context, user usr, replyTo int) {
 	if b.Cfg.UPIID == "" {
-		b.reply(ctx, user, replyTo, "Payments are not set up. Contact "+contactAdmin)
+		_, _ = b.send(ctx, user.peer(), "Payments are not set up. Contact "+contactAdmin, sendOpts{reply: replyTo, markup: ownerKB()})
 		return
 	}
 	if b.Cfg.UPIQR != "" {
@@ -46,8 +50,7 @@ func (b *Bot) cmdBuy(ctx context.Context, user usr, replyTo int) {
 		price = "Price: <b>" + html.EscapeString(b.Cfg.PremiumPrice) + "</b>\n"
 	}
 	_, _ = b.send(ctx, user.peer(), fmt.Sprintf("💎 <b>Buy Premium</b>\n\n%sUPI ID: <code>%s</code>\n\nAfter paying, send <code>/paid UTR</code> (the 12 digit reference number). Premium starts after the admin verifies it.\n\n👤 Owner: %s",
-		price, html.EscapeString(b.Cfg.UPIID), contactAdmin), sendOpts{reply: replyTo, markup: markup.InlineRow(
-		markup.URL("💬 Contact Owner", "https://t.me/"+strings.TrimPrefix(contactAdmin, "@")))})
+		price, html.EscapeString(b.Cfg.UPIID), contactAdmin), sendOpts{reply: replyTo, markup: ownerKB()})
 }
 
 // cmdPaid sends the payment reference to the admins for manual checking.

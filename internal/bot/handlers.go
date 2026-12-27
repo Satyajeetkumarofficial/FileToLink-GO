@@ -106,8 +106,6 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 		b.cmdGenCode(ctx, user, msg.ID, args)
 	case "maintenance":
 		b.cmdMaintenance(ctx, user, msg.ID, args)
-	case "source":
-		b.reply(ctx, user, msg.ID, "AGPL-3.0: https://github.com/Satyajeetkumarofficial/FileToLink-GO")
 	case "buy":
 		b.cmdBuy(ctx, user, msg.ID)
 	case "paid":
