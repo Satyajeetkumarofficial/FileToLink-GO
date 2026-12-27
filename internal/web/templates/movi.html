@@ -227,6 +227,7 @@ body{background:#0a0a0a!important}
   {{if (index .Qualities 0).Ep}}
   <div class="eps">{{range .Qualities}}<a title="{{.Name}}" class="{{if eq .Msg $.Msg}}on{{end}}" href="{{.Watch}}&pl={{$.PL}}">{{.Q}}</a>{{end}}</div>
   {{end}}
+  {{if .Next}}<a href="{{.Next}}" style="display:block;text-align:center;margin:12px 0;padding:13px;border-radius:14px;background:#646cff;color:#fff;font-weight:700;text-decoration:none">Next Episode ⏭</a>{{end}}
   <details class="dls"><summary><i class="fa-solid fa-download"></i> Download options</summary>{{range .Qualities}}<a href="{{.Down}}"><b>{{.Q}}</b><span>{{.Size}}</span></a>{{end}}</details>
   {{end}}
   </div>
@@ -402,6 +403,12 @@ body{background:#0a0a0a!important}
     el.setAttribute('smoothwarning', '');
     $('stage').appendChild(el);
     doubleTap($('stage'));
+    var NEXT = {{.Next}};
+    if (new URLSearchParams(location.search).has('auto')) el.play && Promise.resolve(el.play()).catch(function () {});
+    if (NEXT) el.addEventListener('ended', function () {
+      toast('Next episode in 5s');
+      setTimeout(function () { location.href = NEXT; }, 5000);
+    });
 
     el.addEventListener('loadeddata', refresh);
     el.addEventListener('trackschange', refresh);
@@ -514,6 +521,20 @@ body{background:#0a0a0a!important}
     window.customElements.whenDefined('movi-player').then(function () { if (!disposed) build(); });
   };
   document.head.appendChild(s);
+})();
+</script>
+<div style="text-align:center;margin:18px 0">
+<button type="button" id="reportBtn" style="background:none;border:1px solid rgba(128,128,128,.4);border-radius:999px;color:inherit;padding:8px 16px;cursor:pointer">🚩 Report file</button></div>
+<script>
+(function () {
+  var b = document.getElementById('reportBtn');
+  if (new URLSearchParams(location.search).has('reported')) { b.textContent = '✅ Reported'; b.disabled = true; return; }
+  b.addEventListener('click', function () {
+    if (!confirm('Report this file as wrong or copyrighted?')) return;
+    var u = new URL(location.href); u.searchParams.set('report', '1');
+    var f = document.createElement('form'); f.method = 'post'; f.action = u.toString();
+    document.body.appendChild(f); f.submit();
+  });
 })();
 </script>
 </body>

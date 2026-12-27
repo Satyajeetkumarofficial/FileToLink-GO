@@ -176,6 +176,11 @@
     "PREMIUM_PRICE": {
       "description": "price text shown in /buy",
       "required": false
+    },
+    "BANDWIDTH_LIMIT_GB": {
+      "description": "monthly traffic limit for the 80% alert",
+      "value": "10000",
+      "required": false
     }
   },
   "formation": {

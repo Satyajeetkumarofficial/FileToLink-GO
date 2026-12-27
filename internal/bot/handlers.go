@@ -80,7 +80,7 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 	case "help":
 		b.reply(ctx, user, msg.ID, helpText)
 	case "about":
-		b.reply(ctx, user, msg.ID, fmt.Sprintf("<b>🤖 About</b>\n\nName: <b>%s</b>\nUsername: @%s\nFunction: File → direct stream/download link\n<a href=\"https://github.com/Satyajeetkumarofficial/FileToLink-GO\">Source code</a> (AGPL-3.0)",
+		b.reply(ctx, user, msg.ID, fmt.Sprintf("<b>🤖 About</b>\n\nName: <b>%s</b>\nUsername: @%s\nFunction: File → direct stream/download link",
 			html.EscapeString(b.me.FirstName), b.me.Username))
 	case "mystats":
 		b.cmdMyStats(ctx, user, msg.ID)
@@ -104,6 +104,10 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 		b.cmdCancel(ctx, user, msg.ID)
 	case "gencode":
 		b.cmdGenCode(ctx, user, msg.ID, args)
+	case "maintenance":
+		b.cmdMaintenance(ctx, user, msg.ID, args)
+	case "source":
+		b.reply(ctx, user, msg.ID, "AGPL-3.0: https://github.com/Satyajeetkumarofficial/FileToLink-GO")
 	case "buy":
 		b.cmdBuy(ctx, user, msg.ID)
 	case "paid":
@@ -230,7 +234,7 @@ func (b *Bot) welcome(ctx context.Context, user usr) {
 	} else if isNew {
 		b.Notify(fmt.Sprintf(logNewUserText, user.ID, user.mention()))
 	}
-	kb := markup.InlineRow(markup.URL("✨ Update Channel", updateChannelURL))
+	kb := startKB()
 	_, _ = b.send(ctx, user.peer(),
 		fmt.Sprintf(startText, user.mention(), b.me.Username, html.EscapeString(b.me.FirstName)),
 		sendOpts{markup: kb})
@@ -259,6 +263,10 @@ func (b *Bot) cmdPing(ctx context.Context, user usr, replyTo int) {
 
 func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 	defer trackUpload(user.ID)()
+	if !b.isAdmin(user) && b.maintenance(ctx) {
+		b.reply(ctx, user, msg.ID, "🛠 Maintenance is going on. Please try again later.")
+		return
+	}
 	if !b.isSubscribed(ctx, user) {
 		b.sendFsub(ctx, user, msg.ID)
 		return
@@ -399,6 +407,9 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 	user := b.remember(tu)
 	pu, _ := q.Peer.(*tg.PeerUser)
 	if pu == nil {
+		if pc, ok := q.Peer.(*tg.PeerChannel); ok && pc.ChannelID == b.logCh.ChannelID && strings.HasPrefix(string(q.Data), "ad_") {
+			b.cbAdmin(ctx, q, user, string(q.Data))
+		}
 		return
 	}
 
@@ -413,6 +424,8 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 		b.cbQuality(ctx, q, user, data)
 	case strings.HasPrefix(data, "mf_"):
 		b.cbMyFiles(ctx, q, user, data)
+	case strings.HasPrefix(data, "m_"):
+		b.cbMenu(ctx, q, user, data)
 	case data == "check_fsub":
 		b.cbFsub(ctx, q, user)
 	case strings.HasPrefix(data, "rv_"):

@@ -54,6 +54,12 @@ type Server struct {
 	// OnFatalError is called for unexpected errors (auto-restart detection).
 	OnFatalError func(err error, ctx string)
 
+	// Report sends a visitor complaint to the admins.
+	Report func(id int, name string)
+
+	// BotName returns the bot username for the home page.
+	BotName func() string
+
 	// DB backs link passwords and the admin panel.
 	DB *db.DB
 
@@ -186,7 +192,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	bot := ""
+	if s.BotName != nil {
+		bot = s.BotName()
+	}
 	if err := tpls.ExecuteTemplate(w, "home.html", homeData{
+		Bot: bot, Price: s.cfg.PremiumPrice, FreeLimit: s.cfg.FreeDailyLimit,
+		FreeDays: s.cfg.FreeLinkDays, PremiumDays: s.cfg.PremiumLinkDays,
 		Uptime: up, TotalClients: len(nodes), MultiClient: len(nodes) > 1,
 		ActiveStreams: active, Clients: nodes,
 	}); err != nil {
@@ -235,6 +247,20 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 		go s.OnServed(id, 1, 0, 0)
 	}
 	_, data := s.buildPage(fi, id, hash)
+	if r.Method == http.MethodPost && r.URL.Query().Has("report") {
+		// one report per visitor and file every 10 minutes
+		if s.Report != nil && !blocked("report:"+s.ip(r)+":"+strconv.Itoa(id), false) {
+			for range 10 {
+				blocked("report:"+s.ip(r)+":"+strconv.Itoa(id), true)
+			}
+			go s.Report(id, data.FileName)
+		}
+		q := r.URL.Query()
+		q.Del("report")
+		q.Set("reported", "1")
+		http.Redirect(w, r, r.URL.EscapedPath()+"?"+strings.Replace(q.Encode(), "hash="+url.QueryEscape(hash), "hash="+url.QueryEscape(base), 1), http.StatusSeeOther)
+		return
+	}
 	if pl := r.URL.Query().Get("pl"); pl != "" && s.Playlist != nil {
 		items := s.Playlist(r.Context(), pl)
 		for _, it := range items {
@@ -249,6 +275,11 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 						}
 					}
 					data.Qualities = append(data.Qualities, q)
+				}
+				for i, q := range items {
+					if q.Ep && q.Msg == id && i+1 < len(items) {
+						data.Next = items[i+1].Watch + "&pl=" + pl + "&auto=1"
+					}
 				}
 				break
 			}

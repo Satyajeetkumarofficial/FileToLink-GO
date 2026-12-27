@@ -410,6 +410,7 @@ var userCommands = []tg.BotCommand{
 }
 
 var adminCommands = []tg.BotCommand{
+	{Command: "maintenance", Description: "(Admin) Pause uploads: on/off"},
 	{Command: "gencode", Description: "(Admin) Premium codes: days count"},
 	{Command: "analytics", Description: "(Admin) Traffic and top files"},
 	{Command: "addpremium", Description: "(Admin) Give premium: user_id days"},

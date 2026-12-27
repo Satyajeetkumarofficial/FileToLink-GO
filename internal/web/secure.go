@@ -77,7 +77,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request, id int, base str
 	if pass == "" {
 		return base, true
 	}
-	if r.Method != http.MethodPost && s.opened(r, id, pass, "") {
+	if (r.Method != http.MethodPost || r.URL.Query().Has("report")) && s.opened(r, id, pass, "") {
 		return base + "~" + media.ExpiringHash(s.cfg.HashSecret+"|"+pass, int64(id), time.Now().Add(6*time.Hour)), true
 	}
 	msg := ""
@@ -129,6 +129,11 @@ var adminTpl = template.Must(template.New("a").Parse(`<!doctype html>` + css + `
 <div class="box"><b>{{.Live}}</b><span>Live streams</span></div><div class="box"><b>{{.T.Files}}</b><span>Files</span></div>
 <div class="box"><b>{{.T.Views}}</b><span>Views</span></div><div class="box"><b>{{.T.Downloads}}</b><span>Downloads</span></div>
 <div class="box"><b>{{.Sent}}</b><span>Bandwidth</span></div></div>
+{{if .Msg}}<div class="box">{{.Msg}}</div>{{end}}
+<div class="box"><h3>Bandwidth, last 14 days</h3><span>This month: {{.Month}}</span>{{range .Bars}}<div class="row"><span>{{.Date}} · {{.Size}}</span><div style="height:8px;border-radius:8px;background:linear-gradient(90deg,#646cff,#a45cff);width:{{.Pct}}%"></div></div>{{else}}<div class="row">No data yet</div>{{end}}</div>
+<div class="box"><h3>Users</h3><form method="get"><input name="q" value="{{.Q}}" placeholder="User ID or name"><button>Search</button></form>
+{{range .Found}}<div class="row">{{.Name}} · {{.ID}}<form method="post" action="/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><div class="grid" style="margin-top:8px">
+<button name="action" value="premium">+30d Premium</button><button name="action" value="nopremium">Remove Premium</button><button name="action" value="ban">Ban</button><button name="action" value="unban">Unban</button></div></form></div>{{end}}</div>
 <div class="box"><h3>Top files</h3>{{range .Top}}<div class="row">{{.Name}}<br><span>{{.Downloads}} downloads</span></div>{{else}}<span>No data yet</span>{{end}}</div>
 <div class="box"><h3>Banned users</h3>{{range .Bans}}<div class="row">{{.ID}} {{.Name}}<br><span>{{.Reason}}</span></div>{{else}}<span>None</span>{{end}}</div></div>`))
 
@@ -144,13 +149,13 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		_ = loginTpl.Execute(w, "ADMIN_PASSWORD is not set on the server")
 		return
 	}
-	if r.Method == http.MethodPost {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if r.Method == http.MethodPost && r.PostFormValue("action") == "" {
 		ip := s.ip(r)
 		if blocked(ip, false) {
 			http.Error(w, "Too many attempts, try later", http.StatusTooManyRequests)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(r.PostFormValue("pw"))), []byte(s.cfg.AdminPassword)) != 1 {
 			blocked(ip, true)
 			_ = loginTpl.Execute(w, "Wrong password")
@@ -162,15 +167,41 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 		return
 	}
-	ok := false
+	ok, csrf, msg := false, "", ""
 	if c, err := r.Cookie("adm"); err == nil {
 		exp, _, _ := strings.Cut(c.Value, ".")
 		until, _ := strconv.ParseInt(exp, 10, 64)
 		ok = time.Now().Unix() < until && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.adminToken(exp))) == 1
+		csrf = media.PassHash(s.cfg.HashSecret, "csrf|"+c.Value)
 	}
 	if !ok {
 		_ = loginTpl.Execute(w, "")
 		return
+	}
+	if r.Method == http.MethodPost {
+		if subtle.ConstantTimeCompare([]byte(r.PostFormValue("csrf")), []byte(csrf)) != 1 {
+			http.Error(w, "Session expired, reload the page", http.StatusForbidden)
+			return
+		}
+		msg = s.adminAction(r)
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	type bar struct {
+		Date, Size string
+		Pct        int64
+	}
+	days := s.DB.Bandwidth(r.Context())
+	var peak, monthBytes int64 = 1, 0
+	month := time.Now().UTC().Format("2006-01")
+	for _, d := range days {
+		peak = max(peak, d.Bytes)
+		if strings.HasPrefix(d.Date, month) {
+			monthBytes += d.Bytes
+		}
+	}
+	var bars []bar
+	for _, d := range days[max(0, len(days)-14):] {
+		bars = append(bars, bar{d.Date, util.HumanBytes(d.Bytes), d.Bytes * 100 / peak})
 	}
 	var live int64
 	for _, n := range s.pool.Loads() {
@@ -186,7 +217,13 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		Sent     string
 		Top      []db.File
 		Bans     []db.Ban
-	}{s.DB.TotalUsers(ctx), s.DB.TotalBanned(ctx), live, t, util.HumanBytes(t.Bytes), s.DB.TopFiles(ctx), s.DB.Banned(ctx, 50)})
+		Q, CSRF  string
+		Msg      string
+		Month    string
+		Found    []db.User
+		Bars     []bar
+	}{s.DB.TotalUsers(ctx), s.DB.TotalBanned(ctx), live, t, util.HumanBytes(t.Bytes), s.DB.TopFiles(ctx), s.DB.Banned(ctx, 50),
+		q, csrf, msg, util.HumanBytes(monthBytes), s.DB.SearchUsers(ctx, q), bars})
 	if err != nil {
 		slog.Error("admin page", "err", err)
 	}

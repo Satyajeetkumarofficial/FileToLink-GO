@@ -18,6 +18,7 @@ type Totals struct {
 
 // AddStats counts traffic against one file.
 func (d *DB) AddStats(ctx context.Context, id, views, downloads int, bytes int64) {
+	d.AddBandwidth(ctx, bytes)
 	if d.users != nil {
 		_, _ = d.users.Database().Collection("files").UpdateOne(ctx, bson.M{"id": id},
 			bson.M{"$inc": bson.M{"views": views, "downloads": downloads, "bytes": bytes}})

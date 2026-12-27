@@ -33,6 +33,7 @@ func set(v ...string) map[string]bool {
 type pageData struct {
 	FileName, FileNameRaw, FileURL, WatchURL, MoviURL, MoviCDN, MoviSRI string
 	DLURL, FileSize, FileUniqueID, FileExt, MimeType, MediaType         string
+	Next  string
 	PL                                                                  string
 	Msg                                                                 int
 	Qualities                                                           []db.Quality
@@ -46,6 +47,9 @@ type nodeData struct {
 }
 
 type homeData struct {
+	Bot, Price            string
+	FreeLimit             int
+	FreeDays, PremiumDays int
 	Uptime        string
 	TotalClients  int
 	MultiClient   bool

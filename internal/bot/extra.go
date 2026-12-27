@@ -150,6 +150,8 @@ func (b *Bot) Reminders(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
+		b.checkBandwidth(ctx)
+		b.dailyReport(ctx)
 		for _, id := range b.DB.DuePremium(ctx) {
 			notify(id, "⏰ Your Premium ends within 24 hours. Use /redeem or contact "+contactAdmin)
 		}

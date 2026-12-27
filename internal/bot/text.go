@@ -65,7 +65,8 @@ const (
 		"/refer - Invite and earn Premium\n" +
 		"/redeem CODE - Use a Premium code\n" +
 		"/buy - Buy Premium, then /paid UTR\n" +
-		"/renew ID - Renew a link (Premium)"
+		"/renew ID - Renew a link (Premium)\n" +
+		"/source - License and source"
 
 	contactAdmin = "@Satyajeetkumarofficial"
 

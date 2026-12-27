@@ -8,9 +8,11 @@ import (
 	"html"
 	"log/slog"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/gotd/td/telegram/message/markup"
 	"github.com/gotd/td/tg"
 )
 
@@ -43,8 +45,9 @@ func (b *Bot) cmdBuy(ctx context.Context, user usr, replyTo int) {
 	if b.Cfg.PremiumPrice != "" {
 		price = "Price: <b>" + html.EscapeString(b.Cfg.PremiumPrice) + "</b>\n"
 	}
-	b.reply(ctx, user, replyTo, fmt.Sprintf("💎 <b>Buy Premium</b>\n\n%sUPI ID: <code>%s</code>\n\nAfter paying, send <code>/paid UTR</code> (the 12 digit reference number). Premium starts after the admin verifies it.\n\n👤 Owner: %s",
-		price, html.EscapeString(b.Cfg.UPIID), contactAdmin))
+	_, _ = b.send(ctx, user.peer(), fmt.Sprintf("💎 <b>Buy Premium</b>\n\n%sUPI ID: <code>%s</code>\n\nAfter paying, send <code>/paid UTR</code> (the 12 digit reference number). Premium starts after the admin verifies it.\n\n👤 Owner: %s",
+		price, html.EscapeString(b.Cfg.UPIID), contactAdmin), sendOpts{reply: replyTo, markup: markup.InlineRow(
+		markup.URL("💬 Contact Owner", "https://t.me/"+strings.TrimPrefix(contactAdmin, "@")))})
 }
 
 // cmdPaid sends the payment reference to the admins for manual checking.
@@ -63,7 +66,11 @@ func (b *Bot) cmdPaid(ctx context.Context, user usr, replyTo int, args []string)
 		b.reply(ctx, user, replyTo, "⏳ Already sent. Please wait for the admin.")
 		return
 	}
-	b.Notify(fmt.Sprintf("💰 <b>Payment claim</b>\nUser: %s (<code>%d</code>)\nUTR: <code>%s</code>\n\nCheck your bank app first, then:\n<code>/addpremium %d 30</code>",
-		user.mention(), user.ID, args[0], user.ID))
+	if _, err := b.send(ctx, b.logPeer(), fmt.Sprintf("💰 <b>Payment claim</b>\nUser: %s (<code>%d</code>)\nUTR: <code>%s</code>\n\nCheck your bank app before approving.",
+		user.mention(), user.ID, args[0]), sendOpts{markup: payKB(user.ID, args[0])}); err != nil {
+		slog.Error("payment claim", "err", err)
+		b.reply(ctx, user, replyTo, "❌ Could not send, contact "+contactAdmin)
+		return
+	}
 	b.reply(ctx, user, replyTo, "✅ Sent to the admin for verification.")
 }

@@ -836,5 +836,19 @@
       showToast('Opening nPlayer...');
     }
   </script>
+<div style="text-align:center;margin:18px 0">
+<button type="button" id="reportBtn" style="background:none;border:1px solid rgba(128,128,128,.4);border-radius:999px;color:inherit;padding:8px 16px;cursor:pointer">🚩 Report file</button></div>
+<script>
+(function () {
+  var b = document.getElementById('reportBtn');
+  if (new URLSearchParams(location.search).has('reported')) { b.textContent = '✅ Reported'; b.disabled = true; return; }
+  b.addEventListener('click', function () {
+    if (!confirm('Report this file as wrong or copyrighted?')) return;
+    var u = new URL(location.href); u.searchParams.set('report', '1');
+    var f = document.createElement('form'); f.method = 'post'; f.action = u.toString();
+    document.body.appendChild(f); f.submit();
+  });
+})();
+</script>
 </body>
 </html>

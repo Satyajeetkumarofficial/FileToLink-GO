@@ -34,6 +34,7 @@ type Config struct {
 	UPIID          string
 	UPIQR          string
 	PremiumPrice   string
+	BandwidthLimitGB int
 
 	Session  string
 	APIID    int
@@ -157,6 +158,7 @@ func Load() (*Config, error) {
 	c.FreeLinkDays = getInt("FREE_LINK_DAYS", 7)
 	c.PremiumLinkDays = getInt("PREMIUM_LINK_DAYS", 30)
 	c.ReferralDays = getInt("REFERRAL_DAYS", 1)
+	c.BandwidthLimitGB = getInt("BANDWIDTH_LIMIT_GB", 10000)
 	c.UPIID = env("UPI_ID")
 	c.UPIQR = env("UPI_QR")
 	c.PremiumPrice = env("PREMIUM_PRICE")
