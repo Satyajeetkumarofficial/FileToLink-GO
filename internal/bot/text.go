@@ -65,8 +65,7 @@ const (
 		"/refer - Invite and earn Premium\n" +
 		"/redeem CODE - Use a Premium code\n" +
 		"/buy - Buy Premium, then /paid UTR\n" +
-		"/renew ID - Renew a link (Premium)\n\n" +
-		"<a href=\"https://github.com/Satyajeetkumarofficial/FileToLink-GO\">Source code</a> (AGPL-3.0)"
+		"/renew ID - Renew a link (Premium)"
 
 	contactAdmin = "@Satyajeetkumarofficial"
 
