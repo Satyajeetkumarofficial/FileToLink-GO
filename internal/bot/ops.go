@@ -100,7 +100,7 @@ func (b *Bot) cbAdmin(ctx context.Context, q *tg.UpdateBotCallbackQuery, admin u
 	}
 	done := func(text string) {
 		b.answer(ctx, q, text, false)
-		peer := b.logPeer()
+		var peer tg.InputPeerClass = b.logPeer()
 		if _, private := q.Peer.(*tg.PeerUser); private {
 			peer = admin.peer()
 		}
