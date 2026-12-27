@@ -80,7 +80,7 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 	case "help":
 		b.reply(ctx, user, msg.ID, helpText)
 	case "about":
-		b.reply(ctx, user, msg.ID, fmt.Sprintf("<b>🤖 About</b>\n\nName: <b>%s</b>\nUsername: @%s\nFunction: File → direct stream/download link",
+		b.reply(ctx, user, msg.ID, fmt.Sprintf("<b>🤖 About</b>\n\nName: <b>%s</b>\nUsername: @%s\nFunction: File → direct stream/download link\n<a href=\"https://github.com/Satyajeetkumarofficial/FileToLink-GO\">Source code</a> (AGPL-3.0)",
 			html.EscapeString(b.me.FirstName), b.me.Username))
 	case "mystats":
 		b.cmdMyStats(ctx, user, msg.ID)
@@ -102,8 +102,18 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 		b.cmdDone(ctx, user, msg.ID)
 	case "cancel":
 		b.cmdCancel(ctx, user, msg.ID)
+	case "gencode":
+		b.cmdGenCode(ctx, user, msg.ID, args)
+	case "buy":
+		b.cmdBuy(ctx, user, msg.ID)
+	case "paid":
+		b.cmdPaid(ctx, user, msg.ID, args)
+	case "redeem":
+		b.cmdRedeem(ctx, user, msg.ID, args)
+	case "renew":
+		b.cmdRenew(ctx, user, msg.ID, args)
 	case "myfiles":
-		b.cmdMyFiles(ctx, user, msg.ID)
+		b.cmdMyFiles(ctx, user, msg.ID, args)
 	case "addpremium":
 		b.cmdPremium(ctx, user, msg, args, true)
 	case "removepremium":
@@ -334,7 +344,7 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 	}
 
 	safeName := html.EscapeString(name)
-	b.DB.SaveFile(ctx, db.File{ID: logID, User: user.ID, Name: name, Link: stream, At: time.Now(), Expires: expires})
+	b.DB.SaveFile(ctx, db.File{ID: logID, User: user.ID, Name: name, Link: stream, At: time.Now(), Expires: expires, Media: in.Info.MediaID})
 	delivered = true
 	b.rewardReferrer(ctx, user)
 
@@ -401,6 +411,8 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 	switch {
 	case strings.HasPrefix(data, "pq_"):
 		b.cbQuality(ctx, q, user, data)
+	case strings.HasPrefix(data, "mf_"):
+		b.cbMyFiles(ctx, q, user, data)
 	case data == "check_fsub":
 		b.cbFsub(ctx, q, user)
 	case strings.HasPrefix(data, "rv_"):

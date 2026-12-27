@@ -16,6 +16,7 @@ type File struct {
 	Link    string    `bson:"link"`
 	At      time.Time `bson:"at"`
 	Expires   time.Time `bson:"expires"`
+	Media     int64     `bson:"media"`
 	Views     int64     `bson:"views"`
 	Downloads int64     `bson:"downloads"`
 	Bytes     int64     `bson:"bytes"`
@@ -73,7 +74,7 @@ func (d *DB) DeleteFile(ctx context.Context, id int) {
 }
 
 // Files returns the user's latest unexpired links.
-func (d *DB) Files(ctx context.Context, user int64) []File {
+func (d *DB) Files(ctx context.Context, user int64, page int) []File {
 	if d.users == nil {
 		return nil
 	}
@@ -82,7 +83,7 @@ func (d *DB) Files(ctx context.Context, user int64) []File {
 		{"expires": bson.M{"$gt": time.Now()}},
 	}}
 	cur, err := d.users.Database().Collection("files").Find(ctx, filter,
-		options.Find().SetSort(bson.M{"at": -1}).SetLimit(10))
+		options.Find().SetSort(bson.M{"at": -1}).SetSkip(int64(page-1)*10).SetLimit(10))
 	if err != nil {
 		return nil
 	}

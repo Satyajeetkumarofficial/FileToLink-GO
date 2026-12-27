@@ -55,6 +55,9 @@ func detectQuality(name string) string {
 // session returns the user's live playlist; the caller holds plMu.
 func session(user int64) *playlist {
 	p := playlists[user]
+	if p == nil {
+		p = restore(user)
+	}
 	if p != nil && time.Since(p.started) > playlistTTL {
 		delete(playlists, user)
 		return nil
@@ -63,6 +66,7 @@ func session(user int64) *playlist {
 }
 
 func (b *Bot) cmdAddQuality(ctx context.Context, user usr, replyTo int) {
+	defer persist(user.ID)
 	if !b.DB.Enabled() {
 		b.reply(ctx, user, replyTo, "❌ Playlist needs DATABASE_URI.")
 		return
@@ -74,6 +78,7 @@ func (b *Bot) cmdAddQuality(ctx context.Context, user usr, replyTo int) {
 }
 
 func (b *Bot) cmdBatch(ctx context.Context, user usr, replyTo int) {
+	defer persist(user.ID)
 	if !b.DB.Enabled() {
 		b.reply(ctx, user, replyTo, "❌ Batch needs DATABASE_URI.")
 		return
@@ -86,6 +91,7 @@ func (b *Bot) cmdBatch(ctx context.Context, user usr, replyTo int) {
 
 // forgetPending removes a revoked file from a playlist that is being built.
 func forgetPending(user int64, id int) {
+	defer persist(user)
 	plMu.Lock()
 	defer plMu.Unlock()
 	if p := session(user); p != nil {
@@ -99,6 +105,7 @@ func forgetPending(user int64, id int) {
 }
 
 func (b *Bot) cmdCancel(ctx context.Context, user usr, replyTo int) {
+	defer persist(user.ID)
 	plMu.Lock()
 	delete(playlists, user.ID)
 	plMu.Unlock()
@@ -107,6 +114,7 @@ func (b *Bot) cmdCancel(ctx context.Context, user usr, replyTo int) {
 
 // addToPlaylist takes over the status message when the user is building a playlist.
 func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name string, item db.Quality) bool {
+	defer persist(user.ID)
 	item.Q = detectQuality(name)
 	plMu.Lock()
 	p := session(user.ID)
@@ -150,6 +158,7 @@ func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name st
 }
 
 func (b *Bot) cbQuality(ctx context.Context, q *tg.UpdateBotCallbackQuery, user usr, data string) {
+	defer persist(user.ID)
 	parts := strings.Split(data, "_")
 	if len(parts) != 3 {
 		return
@@ -178,6 +187,7 @@ func (b *Bot) cbQuality(ctx context.Context, q *tg.UpdateBotCallbackQuery, user 
 }
 
 func (b *Bot) cmdDone(ctx context.Context, user usr, replyTo int) {
+	defer persist(user.ID)
 	plMu.Lock()
 	if inflight[user.ID] > 0 {
 		plMu.Unlock()

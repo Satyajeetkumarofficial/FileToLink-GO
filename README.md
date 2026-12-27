@@ -41,6 +41,9 @@ Same env vars as the Python bot (`SLEEP_THRESHOLD` dropped — gotd handles floo
 | `REFERRAL_DAYS` | 1 | premium days per invite |
 | `FSUB_LINK` | - | backup invite link |
 | `TRUST_PROXY` | - | True only behind a reverse proxy |
+| `UPI_ID` | - | UPI ID for Premium payments |
+| `UPI_QR` | - | public https image link of the UPI QR |
+| `PREMIUM_PRICE` | - | price text shown in /buy |
 | `ADMIN_PASSWORD` | - | enables /admin (user: admin) |
 
 ## Other hosts

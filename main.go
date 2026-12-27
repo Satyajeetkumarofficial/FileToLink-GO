@@ -81,6 +81,8 @@ func main() {
 	srv.OnFatalError = sup.OnError
 	srv.Playlist = database.Playlist
 	srv.DB = database
+	bot.SetPlaylistStore(database)
+	go b.Reminders(ctx)
 	srv.OnServed = func(id, views, downloads int, bytes int64) {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

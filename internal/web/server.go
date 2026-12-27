@@ -222,12 +222,13 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 		s.fail(w, r, err)
 		return
 	}
-	base, key, _ := strings.Cut(hash, "~")
+	base, _, _ := strings.Cut(hash, "~")
 	if !media.ValidHash(s.cfg.HashSecret, fi.MediaID, base) {
 		http.Error(w, "Invalid or expired link", http.StatusForbidden)
 		return
 	}
-	if !s.unlock(w, r, id, base, key) {
+	hash, ok = s.unlock(w, r, id, base)
+	if !ok {
 		return
 	}
 	if s.OnServed != nil && r.Method == http.MethodGet {
@@ -409,7 +410,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request, p string) {
 			http.Error(w, "Please retry", http.StatusServiceUnavailable)
 			return
 		}
-		if pass != "" && key != media.PassKey(s.cfg.HashSecret, id, pass) {
+		if pass != "" && !s.opened(r, id, pass, key) {
 			// locked: send the visitor to the password page
 			http.Redirect(w, r, s.cfg.URL+"watch/"+strconv.Itoa(id)+"?hash="+url.QueryEscape(base), http.StatusSeeOther)
 			return

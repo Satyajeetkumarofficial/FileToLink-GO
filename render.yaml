@@ -28,6 +28,12 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: UPI_ID
+        sync: false
+      - key: UPI_QR
+        sync: false
+      - key: PREMIUM_PRICE
+        sync: false
       - key: DATABASE_URI
         sync: false
       - key: DATABASE_NAME

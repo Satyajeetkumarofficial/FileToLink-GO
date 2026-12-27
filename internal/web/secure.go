@@ -53,44 +53,57 @@ func blocked(ip string, add bool) bool {
 	return len(recent) >= 10
 }
 
-// unlock returns true when the request may see the page of file id.
-func (s *Server) unlock(w http.ResponseWriter, r *http.Request, id int, hash, key string) bool {
-	if s.DB == nil {
+// opened reports whether the browser cookie or a fresh link token unlocks the file.
+func (s *Server) opened(r *http.Request, id int, pass, key string) bool {
+	want := media.PassKey(s.cfg.HashSecret, id, pass)
+	if c, err := r.Cookie("pk" + strconv.Itoa(id)); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(want)) == 1 {
 		return true
+	}
+	return key != "" && media.ValidHash(s.cfg.HashSecret+"|"+pass, int64(id), key)
+}
+
+// unlock returns the hash to build page links with, and whether to show the page.
+// Pages open only with the cookie, so sharing the address does not skip the password.
+func (s *Server) unlock(w http.ResponseWriter, r *http.Request, id int, base string) (string, bool) {
+	if s.DB == nil {
+		return base, true
 	}
 	pass, err := s.DB.FilePass(r.Context(), id)
 	if err != nil {
 		slog.Error("password lookup", "err", err)
 		http.Error(w, "Please retry", http.StatusServiceUnavailable)
-		return false
+		return "", false
 	}
 	if pass == "" {
-		return true
+		return base, true
 	}
-	want := media.PassKey(s.cfg.HashSecret, id, pass)
-	if subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
-		return true
+	if r.Method != http.MethodPost && s.opened(r, id, pass, "") {
+		return base + "~" + media.ExpiringHash(s.cfg.HashSecret+"|"+pass, int64(id), time.Now().Add(6*time.Hour)), true
 	}
 	msg := ""
 	if r.Method == http.MethodPost {
 		ip := s.ip(r)
 		if blocked(ip, false) {
 			http.Error(w, "Too many attempts, try later", http.StatusTooManyRequests)
-			return false
+			return "", false
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if media.PassHash(s.cfg.HashSecret, r.PostFormValue("pw")) == pass {
+			http.SetCookie(w, &http.Cookie{Name: "pk" + strconv.Itoa(id), Value: media.PassKey(s.cfg.HashSecret, id, pass),
+				Path: "/", MaxAge: 21600, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+				Secure: strings.HasPrefix(s.cfg.URL, "https://")})
 			q := r.URL.Query()
-			q.Set("hash", hash+"~"+want)
+			q.Set("hash", base)
 			http.Redirect(w, r, r.URL.EscapedPath()+"?"+q.Encode(), http.StatusSeeOther)
-			return false
+			return "", false
 		}
 		blocked(ip, true)
 		msg = "Wrong password"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	_ = lockTpl.Execute(w, msg)
-	return false
+	return "", false
 }
 
 const css = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>

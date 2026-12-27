@@ -54,7 +54,19 @@ const (
 		"/start - Start the bot\n" +
 		"/how - How to use\n" +
 		"/about - About the bot\n" +
-		"/ping - Bot status and response time"
+		"/ping - Bot status and response time\n" +
+		"/myplan - Plan and usage\n" +
+		"/myfiles - Your links (/delete_ID)\n" +
+		"/mystats - Views and downloads\n" +
+		"/addquality - Many qualities, one link\n" +
+		"/batch - Episodes, one link\n" +
+		"/done, /cancel - Finish or stop\n" +
+		"/lock ID password, /unlock ID\n" +
+		"/refer - Invite and earn Premium\n" +
+		"/redeem CODE - Use a Premium code\n" +
+		"/buy - Buy Premium, then /paid UTR\n" +
+		"/renew ID - Renew a link (Premium)\n\n" +
+		"<a href=\"https://github.com/Satyajeetkumarofficial/FileToLink-GO\">Source code</a> (AGPL-3.0)"
 
 	contactAdmin = "@Satyajeetkumarofficial"
 

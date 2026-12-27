@@ -164,6 +164,18 @@
     "ADMIN_PASSWORD": {
       "description": "enables /admin (user: admin)",
       "required": false
+    },
+    "UPI_ID": {
+      "description": "UPI ID for Premium payments",
+      "required": false
+    },
+    "UPI_QR": {
+      "description": "public https image link of the UPI QR",
+      "required": false
+    },
+    "PREMIUM_PRICE": {
+      "description": "price text shown in /buy",
+      "required": false
     }
   },
   "formation": {

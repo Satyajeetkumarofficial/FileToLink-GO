@@ -391,6 +391,9 @@ func (b *Bot) cmdBanlist(ctx context.Context, admin usr, replyTo int) {
 // ───────────────────────── command menu ─────────────────────────
 
 var userCommands = []tg.BotCommand{
+	{Command: "buy", Description: "Buy Premium (UPI)"},
+	{Command: "redeem", Description: "Redeem a Premium code"},
+	{Command: "renew", Description: "Renew a link (Premium)"},
 	{Command: "myplan", Description: "Your plan and usage"},
 	{Command: "batch", Description: "One link for many episodes"},
 	{Command: "addquality", Description: "Make a quality playlist"},
@@ -407,6 +410,7 @@ var userCommands = []tg.BotCommand{
 }
 
 var adminCommands = []tg.BotCommand{
+	{Command: "gencode", Description: "(Admin) Premium codes: days count"},
 	{Command: "analytics", Description: "(Admin) Traffic and top files"},
 	{Command: "addpremium", Description: "(Admin) Give premium: user_id days"},
 	{Command: "removepremium", Description: "(Admin) Remove premium: user_id"},
