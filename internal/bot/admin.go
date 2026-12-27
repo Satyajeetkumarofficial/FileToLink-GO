@@ -391,6 +391,7 @@ func (b *Bot) cmdBanlist(ctx context.Context, admin usr, replyTo int) {
 // ───────────────────────── command menu ─────────────────────────
 
 var userCommands = []tg.BotCommand{
+	{Command: "addep", Description: "Add episodes to a batch link"},
 	{Command: "buy", Description: "Buy Premium (UPI)"},
 	{Command: "redeem", Description: "Redeem a Premium code"},
 	{Command: "renew", Description: "Renew a link (Premium)"},

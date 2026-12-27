@@ -29,7 +29,7 @@ func persist(user int64) {
 	defer plMu.Unlock()
 	var s *db.PlState
 	if p := playlists[user]; p != nil {
-		s = &db.PlState{Started: p.started, Batch: p.batch}
+		s = &db.PlState{Started: p.started, Batch: p.batch, AddTo: p.addTo}
 		for k, it := range p.items {
 			s.Items = append(s.Items, db.PlItem{Key: k, Item: it})
 		}
@@ -53,7 +53,7 @@ func restore(user int64) *playlist {
 	if s == nil {
 		return nil
 	}
-	p := &playlist{items: map[string]db.Quality{}, pending: map[int]db.Quality{}, started: s.Started, batch: s.Batch}
+	p := &playlist{items: map[string]db.Quality{}, pending: map[int]db.Quality{}, started: s.Started, batch: s.Batch, addTo: s.AddTo}
 	for _, it := range s.Items {
 		p.items[it.Key] = it.Item
 	}

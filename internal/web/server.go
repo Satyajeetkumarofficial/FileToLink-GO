@@ -266,20 +266,19 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 		for _, it := range items {
 			if it.Msg == id { // only show a playlist that contains this file
 				data.PL, data.Msg = pl, id
-				for _, q := range items {
+				list := items
+				if items[0].Ep {
+					list = series(&data, items, id, pl)
+				}
+				for _, q := range list {
 					if q.Msg == id {
 						q.Down = data.FileURL // carries the unlock key
 					} else if s.DB != nil {
-						if pass, err := s.DB.FilePass(r.Context(), q.Msg); !q.Ep && (err != nil || pass != "") {
+						if pass, err := s.DB.FilePass(r.Context(), q.Msg); err != nil || pass != "" {
 							continue
 						}
 					}
 					data.Qualities = append(data.Qualities, q)
-				}
-				for i, q := range items {
-					if q.Ep && q.Msg == id && i+1 < len(items) {
-						data.Next = items[i+1].Watch + "&pl=" + pl + "&auto=1"
-					}
 				}
 				break
 			}

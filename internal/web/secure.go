@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -124,7 +125,7 @@ var loginTpl = template.Must(template.New("g").Parse(`<!doctype html>` + css + `
 <form method="post"><input type="password" name="pw" placeholder="Admin password" required autofocus><button>Login</button></form></div>`))
 
 var adminTpl = template.Must(template.New("a").Parse(`<!doctype html>` + css + `<title>Admin</title><div class="wrap">
-<h2>🛡️ Admin · ProXBotz</h2><div class="grid">
+<h2>🛡️ Admin · ProXBotz</h2><p><a style="color:#a9b0ff" href="/admin?logout">Logout</a></p><div class="grid">
 <div class="box"><b>{{.Users}}</b><span>Users</span></div><div class="box"><b>{{.BanCount}}</b><span>Banned</span></div>
 <div class="box"><b>{{.Live}}</b><span>Live streams</span></div><div class="box"><b>{{.T.Files}}</b><span>Files</span></div>
 <div class="box"><b>{{.T.Views}}</b><span>Views</span></div><div class="box"><b>{{.T.Downloads}}</b><span>Downloads</span></div>
@@ -132,10 +133,10 @@ var adminTpl = template.Must(template.New("a").Parse(`<!doctype html>` + css + `
 {{if .Msg}}<div class="box">{{.Msg}}</div>{{end}}
 <div class="box"><h3>Bandwidth, last 14 days</h3><span>This month: {{.Month}}</span>{{range .Bars}}<div class="row"><span>{{.Date}} · {{.Size}}</span><div style="height:8px;border-radius:8px;background:linear-gradient(90deg,#646cff,#a45cff);width:{{.Pct}}%"></div></div>{{else}}<div class="row">No data yet</div>{{end}}</div>
 <div class="box"><h3>Users</h3><form method="get"><input name="q" value="{{.Q}}" placeholder="User ID or name"><button>Search</button></form>
-{{range .Found}}<div class="row">{{.Name}} · {{.ID}}<form method="post" action="/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><div class="grid" style="margin-top:8px">
-<button name="action" value="premium">+30d Premium</button><button name="action" value="nopremium">Remove Premium</button><button name="action" value="ban">Ban</button><button name="action" value="unban">Unban</button></div></form></div>{{end}}</div>
+{{range .Found}}<div class="row">{{.Name}} · {{.ID}}<br><span>{{if .Premium}}💎 Premium{{else}}Free{{end}}{{if .Banned}} · 🚫 Banned{{end}}</span><form method="post" action="/admin?q={{$.Q}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><div class="grid" style="margin-top:8px">
+<button name="action" value="premium">+30d Premium</button><button name="action" value="nopremium" onclick="return confirm('Remove Premium?')">Remove Premium</button><button name="action" value="ban" onclick="return confirm('Ban this user?')">Ban</button><button name="action" value="unban">Unban</button></div></form></div>{{end}}</div>
 <div class="box"><h3>Top files</h3>{{range .Top}}<div class="row">{{.Name}}<br><span>{{.Downloads}} downloads</span></div>{{else}}<span>No data yet</span>{{end}}</div>
-<div class="box"><h3>Banned users</h3>{{range .Bans}}<div class="row">{{.ID}} {{.Name}}<br><span>{{.Reason}}</span></div>{{else}}<span>None</span>{{end}}</div></div>`))
+<div class="box"><h3>Banned users</h3>{{range .Bans}}<div class="row">{{.ID}} {{.Name}}<br><span>{{.Reason}}</span><form method="post" action="/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="unban">Unban</button></form></div>{{else}}<span>None</span>{{end}}</div></div>`))
 
 // adminToken is a signed, expiring login cookie value.
 func (s *Server) adminToken(exp string) string {
@@ -168,6 +169,11 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok, csrf, msg := false, "", ""
+	if r.URL.Query().Has("logout") {
+		http.SetCookie(w, &http.Cookie{Name: "adm", Path: "/", MaxAge: -1})
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+		return
+	}
 	if c, err := r.Cookie("adm"); err == nil {
 		exp, _, _ := strings.Cut(c.Value, ".")
 		until, _ := strconv.ParseInt(exp, 10, 64)
@@ -183,8 +189,12 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Session expired, reload the page", http.StatusForbidden)
 			return
 		}
-		msg = s.adminAction(r)
+		// redirect so that a refresh cannot repeat the action
+		v := url.Values{"msg": {s.adminAction(r)}, "q": {r.URL.Query().Get("q")}}
+		http.Redirect(w, r, "/admin?"+v.Encode(), http.StatusSeeOther)
+		return
 	}
+	msg = r.URL.Query().Get("msg")
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	type bar struct {
 		Date, Size string
@@ -220,10 +230,10 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		Q, CSRF  string
 		Msg      string
 		Month    string
-		Found    []db.User
+		Found    []foundUser
 		Bars     []bar
 	}{s.DB.TotalUsers(ctx), s.DB.TotalBanned(ctx), live, t, util.HumanBytes(t.Bytes), s.DB.TopFiles(ctx), s.DB.Banned(ctx, 50),
-		q, csrf, msg, util.HumanBytes(monthBytes), s.DB.SearchUsers(ctx, q), bars})
+		q, csrf, msg, util.HumanBytes(monthBytes), s.found(ctx, q), bars})
 	if err != nil {
 		slog.Error("admin page", "err", err)
 	}

@@ -32,6 +32,9 @@ type FileInfo struct {
 	DCID    int
 	Loc     tg.InputFileLocationClass
 	Photo   bool
+
+	Width, Height, Duration int // video only
+
 	Fetched time.Time
 }
 
@@ -71,11 +74,13 @@ func Extract(m *tg.Message) (*Incoming, error) {
 			return nil, ErrNoMedia
 		}
 		raw, kind := "", "document"
+		var width, height, duration int
 		for _, a := range doc.Attributes {
 			switch at := a.(type) {
 			case *tg.DocumentAttributeFilename:
 				raw = at.FileName
 			case *tg.DocumentAttributeVideo:
+				width, height, duration = at.W, at.H, int(at.Duration)
 				if at.RoundMessage {
 					kind = "video_note"
 				} else if kind == "document" {
@@ -94,6 +99,7 @@ func Extract(m *tg.Message) (*Incoming, error) {
 			}
 		}
 		fi := &FileInfo{
+			Width: width, Height: height, Duration: duration,
 			MsgID:   m.ID,
 			MediaID: doc.ID,
 			Mime:    doc.MimeType,

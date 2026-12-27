@@ -30,6 +30,7 @@ type playlist struct {
 	pending map[int]db.Quality // files waiting for the user to pick a quality
 	started time.Time
 	batch   bool
+	addTo   string // existing playlist token for /addep
 }
 
 var (
@@ -86,7 +87,7 @@ func (b *Bot) cmdBatch(ctx context.Context, user usr, replyTo int) {
 	plMu.Lock()
 	playlists[user.ID] = &playlist{items: map[string]db.Quality{}, pending: map[int]db.Quality{}, started: time.Now(), batch: true}
 	plMu.Unlock()
-	b.reply(ctx, user, replyTo, "📚 Send the episodes (max 50), wait for each to show Added, then /done. They are ordered by file name.")
+	b.reply(ctx, user, replyTo, "📚 Send all episodes, in any quality (max 150 files), then /done. Names like S01E05 or EP5 are ordered automatically.")
 }
 
 // forgetPending removes a revoked file from a playlist that is being built.
@@ -115,7 +116,7 @@ func (b *Bot) cmdCancel(ctx context.Context, user usr, replyTo int) {
 // addToPlaylist takes over the status message when the user is building a playlist.
 func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name string, item db.Quality) bool {
 	defer persist(user.ID)
-	item.Q = detectQuality(name)
+	q := item.Q // from the name, else the video resolution
 	plMu.Lock()
 	p := session(user.ID)
 	if p == nil {
@@ -124,26 +125,28 @@ func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name st
 	}
 	item.Name = name
 	if p.batch {
-		if len(p.items) >= 50 {
+		if len(p.items) >= maxBatch {
 			plMu.Unlock()
 			return false // over the limit: send a normal link
 		}
-		item.Ep, item.Q = true, "EP"
-		p.items[fmt.Sprintf("%s|%010d", strings.ToLower(name), item.Msg)] = item
+		item.Ep, item.Qual, item.Q = true, q, "EP"
+		item.Season, item.Episode = parseEpisode(name)
+		p.items[batchKey(item)] = item
 		count := len(p.items)
 		plMu.Unlock()
 		_ = b.edit(ctx, user.peer(), statusID, fmt.Sprintf("✅ Added (%d). Send more or /done.", count), deleteKB(item.Msg, user.ID))
 		return true
 	}
-	if item.Q != "" {
-		p.items[item.Q] = item
+	if q != "" {
+		item.Q = withTags(q, item)
+		p.items[plKey(q, item)] = item
 	} else {
 		p.pending[item.Msg] = item
 	}
 	plMu.Unlock()
 
-	if item.Q != "" {
-		_ = b.edit(ctx, user.peer(), statusID, "✅ Added <b>"+item.Q+"</b>. Send more or /done.", deleteKB(item.Msg, user.ID))
+	if q != "" {
+		_ = b.edit(ctx, user.peer(), statusID, "✅ Added <b>"+item.Q+"</b> · "+item.Size+clock(item.Dur)+". Send more or /done.", editKB(item.Msg, user.ID))
 		return true
 	}
 	btn := func(q string) tg.KeyboardButtonClass {
@@ -155,6 +158,43 @@ func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name st
 	)
 	_ = b.edit(ctx, user.peer(), statusID, "❓ Which quality is <i>"+html.EscapeString(name)+"</i>?", kb)
 	return true
+}
+
+// picker lists the quality buttons for one file.
+func picker(id int, user int64) tg.ReplyMarkupClass {
+	btn := func(q string) tg.KeyboardButtonClass {
+		return markup.Callback(q, []byte(fmt.Sprintf("pq_%d_%s", id, q)))
+	}
+	return markup.InlineKeyboard(
+		markup.Row(btn("144p"), btn("240p"), btn("360p"), btn("480p")),
+		markup.Row(btn("720p"), btn("1080p"), btn("4K")),
+		markup.Row(markup.Callback("⌫ Delete", []byte(fmt.Sprintf("rv_%d_%d", id, user)))),
+	)
+}
+
+// editKB is shown under an added quality file.
+func editKB(id int, user int64) tg.ReplyMarkupClass {
+	return markup.InlineRow(
+		markup.Callback("✏️ Quality", []byte(fmt.Sprintf("pqe_%d", id))),
+		markup.Callback("⌫ Delete", []byte(fmt.Sprintf("rv_%d_%d", id, user))),
+	)
+}
+
+// cbEditQuality swaps the message buttons for the quality list.
+func (b *Bot) cbEditQuality(ctx context.Context, q *tg.UpdateBotCallbackQuery, user usr, data string) {
+	id, err := strconv.Atoi(strings.TrimPrefix(data, "pqe_"))
+	if err != nil {
+		return
+	}
+	plMu.Lock()
+	active := session(user.ID) != nil
+	plMu.Unlock()
+	if !active {
+		b.answer(ctx, q, "Playlist already closed.", true)
+		return
+	}
+	b.answer(ctx, q, "", false)
+	_ = b.edit(ctx, user.peer(), q.MsgID, "✏️ Choose the correct quality:", picker(id, user.ID))
 }
 
 func (b *Bot) cbQuality(ctx context.Context, q *tg.UpdateBotCallbackQuery, user usr, data string) {
@@ -171,10 +211,18 @@ func (b *Bot) cbQuality(ctx context.Context, q *tg.UpdateBotCallbackQuery, user 
 	var item db.Quality
 	ok := false
 	if p := session(user.ID); p != nil {
+		if _, waiting := p.pending[id]; !waiting && !p.batch {
+			for k, it := range p.items {
+				if it.Msg == id {
+					p.pending[id] = it
+					delete(p.items, k)
+				}
+			}
+		}
 		if item, ok = p.pending[id]; ok {
 			delete(p.pending, id)
-			item.Q = parts[2]
-			p.items[item.Q] = item
+			item.Q = withTags(parts[2], item)
+			p.items[plKey(parts[2], item)] = item
 		}
 	}
 	plMu.Unlock()
@@ -183,7 +231,7 @@ func (b *Bot) cbQuality(ctx context.Context, q *tg.UpdateBotCallbackQuery, user 
 		return
 	}
 	b.answer(ctx, q, "Added "+item.Q, false)
-	_ = b.edit(ctx, user.peer(), q.MsgID, "✅ Added <b>"+html.EscapeString(item.Q)+"</b>. Send more or /done.", deleteKB(id, user.ID))
+	_ = b.edit(ctx, user.peer(), q.MsgID, "✅ Added <b>"+html.EscapeString(item.Q)+"</b> · "+item.Size+". Send more or /done.", editKB(id, user.ID))
 }
 
 func (b *Bot) cmdDone(ctx context.Context, user usr, replyTo int) {
@@ -196,18 +244,13 @@ func (b *Bot) cmdDone(ctx context.Context, user usr, replyTo int) {
 	}
 	p := session(user.ID)
 	var items []db.Quality
+	addTo := ""
 	waiting := 0
 	if p != nil {
 		waiting = len(p.pending)
-		keys := qualities
-		if p.batch {
-			keys = slices.Sorted(maps.Keys(p.items))
-		}
-		for _, q := range keys {
+		addTo = p.addTo
+		for _, q := range slices.Sorted(maps.Keys(p.items)) {
 			if it, ok := p.items[q]; ok {
-				if it.Ep {
-					it.Q = fmt.Sprintf("EP %d", len(items)+1)
-				}
 				items = append(items, it)
 			}
 		}
@@ -232,11 +275,29 @@ func (b *Bot) cmdDone(ctx context.Context, user usr, replyTo int) {
 prefer:
 	for _, want := range []string{"720p", "480p", "1080p"} {
 		for _, it := range items {
-			if it.Q == want {
+			if strings.HasPrefix(it.Q, want) {
 				def = it
 				break prefer
 			}
 		}
+	}
+
+	warning := ""
+	if !items[0].Ep {
+		short, long := 0, 0
+		for _, it := range items {
+			if it.Dur > 0 && (short == 0 || it.Dur < short) {
+				short = it.Dur
+			}
+			long = max(long, it.Dur)
+		}
+		if short > 0 && long-short > 120 {
+			warning = "\n\n⚠️ Durations differ a lot. Check that all files are the same video."
+		}
+	}
+
+	if items[0].Ep {
+		warning = labelEpisodes(items)
 	}
 
 	raw := make([]byte, 12)
@@ -245,7 +306,15 @@ prefer:
 		return
 	}
 	token := hex.EncodeToString(raw)
-	if err := b.DB.SavePlaylist(ctx, token, user.ID, items, time.Now().AddDate(0, 0, max(b.Cfg.FreeLinkDays, b.Cfg.PremiumLinkDays))); err != nil {
+	expires := time.Now().AddDate(0, 0, max(b.Cfg.FreeLinkDays, b.Cfg.PremiumLinkDays))
+	var err error
+	if addTo != "" {
+		token = addTo
+		err = b.DB.UpdatePlaylist(ctx, token, items, expires)
+	} else {
+		err = b.DB.SavePlaylist(ctx, token, user.ID, items, expires)
+	}
+	if err != nil {
 		b.reply(ctx, user, replyTo, "❌ Could not save the playlist.")
 		return
 	}
@@ -255,8 +324,11 @@ prefer:
 	}
 	names := make([]string, len(items))
 	for i, it := range items {
-		names[i] = it.Q
+		names[i] = it.Q + " (" + it.Size + ")"
+	}
+	if items[0].Ep {
+		names = []string{fmt.Sprintf("%d files", len(items))}
 	}
 	b.reply(ctx, user, replyTo, fmt.Sprintf("🎬 <b>Playlist ready</b> (%s)\n\n<a href=\"%s\">%s</a>",
-		strings.Join(names, ", "), html.EscapeString(link), html.EscapeString(link)))
+		strings.Join(names, ", "), html.EscapeString(link), html.EscapeString(link))+warning)
 }

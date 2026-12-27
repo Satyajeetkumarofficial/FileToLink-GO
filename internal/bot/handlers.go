@@ -92,6 +92,8 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 		b.cmdAddQuality(ctx, user, msg.ID)
 	case "myplan":
 		b.cmdMyPlan(ctx, user, msg.ID)
+	case "addep":
+		b.cmdAddEp(ctx, user, msg.ID, args)
 	case "batch":
 		b.cmdBatch(ctx, user, msg.ID)
 	case "lock":
@@ -280,6 +282,23 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 		return
 	}
 
+	plMu.Lock()
+	building := session(user.ID) != nil
+	plMu.Unlock()
+	if in, err := media.Extract(msg); err == nil && !building {
+		if f, ok := b.DB.Duplicate(ctx, user.ID, in.Info.MediaID); ok {
+			if !premium {
+				b.DB.RefundQuota(ctx, user.ID)
+			}
+			link := f.Link
+			if !premium && b.Short.Enabled() {
+				link = b.Short.Short(ctx, link)
+			}
+			b.reply(ctx, user, msg.ID, fmt.Sprintf("♻️ You already have a link for this file (#%d):\n%s", f.ID, html.EscapeString(link)))
+			return
+		}
+	}
+
 	delivered := false
 	defer func() {
 		if !delivered && !premium {
@@ -343,7 +362,12 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 	validity := fmt.Sprintf("%d days", days)
 	stream := fmt.Sprintf("%swatch/%d?hash=%s", b.Cfg.URL, logID, hash)
 	download := fmt.Sprintf("%s%d?hash=%s", b.Cfg.URL, logID, hash)
-	item := db.Quality{Msg: logID, Watch: stream, Down: download, Size: util.HumanBytes(in.Info.Size)}
+	item := db.Quality{Msg: logID, Watch: stream, Down: download, Size: util.HumanBytes(in.Info.Size),
+		Bytes: in.Info.Size, Dur: in.Info.Duration, Tags: fileTags(name)}
+	item.Q = detectQuality(name)
+	if item.Q == "" {
+		item.Q = qualityFromSize(in.Info.Width, in.Info.Height)
+	}
 	if !premium && b.Short.Enabled() {
 		stream = b.Short.Short(ctx, stream)
 		download = b.Short.Short(ctx, download)
@@ -418,6 +442,8 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 
 	data := string(q.Data)
 	switch {
+	case strings.HasPrefix(data, "pqe_"):
+		b.cbEditQuality(ctx, q, user, data)
 	case strings.HasPrefix(data, "pq_"):
 		b.cbQuality(ctx, q, user, data)
 	case strings.HasPrefix(data, "mf_"):

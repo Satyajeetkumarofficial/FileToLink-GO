@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -38,4 +39,17 @@ func (s *Server) adminAction(r *http.Request) string {
 		return "Premium removed"
 	}
 	return "Unknown action"
+}
+
+type foundUser struct {
+	db.User
+	Premium, Banned bool
+}
+
+func (s *Server) found(ctx context.Context, q string) []foundUser {
+	var out []foundUser
+	for _, u := range s.DB.SearchUsers(ctx, q) {
+		out = append(out, foundUser{u, s.DB.IsPremium(ctx, u.ID), s.DB.IsBanned(ctx, u.ID)})
+	}
+	return out
 }

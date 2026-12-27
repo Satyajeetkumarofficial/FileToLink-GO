@@ -196,6 +196,8 @@ body{background:#0a0a0a!important}
   .dls{margin:12px 0;border-radius:14px;background:rgba(128,128,128,.12);padding:12px 16px}
   .dls summary{cursor:pointer;font-weight:600;font-size:14px}
   .dls a{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(128,128,128,.2);margin-top:8px;color:inherit;text-decoration:none;font-size:14px}
+  .cont{display:block;text-align:center;margin:12px 0;padding:13px;border-radius:14px;background:#646cff;color:#fff;font-weight:700;text-decoration:none}
+  .eps a.seen::after{content:" ✓"}
 </style>
 </head>
 <body class="{{if and .IsAudio (not .IsVideo)}}audio-only{{end}}">
@@ -224,10 +226,10 @@ body{background:#0a0a0a!important}
   <div class="player-card glass">
     <div class="stage" id="stage"></div>
   {{if .Qualities}}
-  {{if (index .Qualities 0).Ep}}
-  <div class="eps">{{range .Qualities}}<a title="{{.Name}}" class="{{if eq .Msg $.Msg}}on{{end}}" href="{{.Watch}}&pl={{$.PL}}">{{.Q}}</a>{{end}}</div>
-  {{end}}
-  {{if .Next}}<a href="{{.Next}}" style="display:block;text-align:center;margin:12px 0;padding:13px;border-radius:14px;background:#646cff;color:#fff;font-weight:700;text-decoration:none">Next Episode ⏭</a>{{end}}
+  <a id="resume" style="display:none" class="cont"></a>
+  {{range .Seasons}}<details class="dls" {{if .Open}}open{{end}}><summary>{{if .N}}Season {{.N}}{{else}}Extras{{end}}</summary>
+  <div class="eps">{{range .Eps}}<a data-ep class="{{if .On}}on{{end}}" href="{{.Watch}}">{{.Label}}</a>{{end}}</div></details>{{end}}
+  {{if .Next}}<a href="{{.Next}}" class="cont">Next Episode ⏭</a>{{end}}
   <details class="dls"><summary><i class="fa-solid fa-download"></i> Download options</summary>{{range .Qualities}}<a href="{{.Down}}"><b>{{.Q}}</b><span>{{.Size}}</span></a>{{end}}</details>
   {{end}}
   </div>
@@ -378,15 +380,15 @@ body{background:#0a0a0a!important}
 
   function build() {
     el = document.createElement('movi-player');
-    var QUALITIES = [{{range .Qualities}}{{if not .Ep}}{q: {{.Q}}, src: {{.Down}}, on: {{eq .Msg $.Msg}}},{{end}}{{end}}];
+    var QUALITIES = [{{range .Qualities}}{{if not .Ep}}{q: {{.Q}}, size: {{.Size}}, src: {{.Down}}, on: {{eq .Msg $.Msg}}},{{end}}{{end}}];
     if (QUALITIES.length > 1) {
       // <source> children give the player its own Quality menu (gear icon)
       QUALITIES.forEach(function (it) {
         var src = document.createElement('source');
         src.src = it.src;
         src.setAttribute('type', 'video/mp4');
-        src.setAttribute('data-height', it.q === '4K' ? '2160' : parseInt(it.q, 10));
-        src.setAttribute('data-label', it.q);
+        src.setAttribute('data-height', it.q.indexOf('4K') === 0 ? '2160' : parseInt(it.q, 10) || 0);
+        src.setAttribute('data-label', it.q + ' · ' + it.size);
         if (it.on) src.setAttribute('data-default', '');
         el.appendChild(src);
       });
@@ -535,6 +537,37 @@ body{background:#0a0a0a!important}
     var f = document.createElement('form'); f.method = 'post'; f.action = u.toString();
     document.body.appendChild(f); f.submit();
   });
+})();
+</script>
+<script>
+// watched ticks and "continue", stored in this browser only
+(function () {
+  var eps = document.querySelectorAll('a[data-ep]');
+  if (!eps.length) return;
+  var pl = new URLSearchParams(location.search).get('pl'), key = 'series:' + pl, st = { seen: {}, last: '' };
+  try { st = JSON.parse(localStorage.getItem(key)) || st; } catch (e) {}
+  function save() { try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {} }
+  function idOf(a) { return a.closest('details').querySelector('summary').textContent + '/' + a.textContent; }
+  var cur = null, last = null;
+  Array.prototype.forEach.call(eps, function (a) {
+    var id = idOf(a);
+    if (st.seen[id]) a.classList.add('seen');
+    if (a.classList.contains('on')) cur = { a: a, id: id };
+    if (id === st.last) last = a;
+  });
+  if (last && cur && last !== cur.a) {
+    var r = document.getElementById('resume');
+    r.href = last.href; r.textContent = '▶ Continue ' + last.textContent; r.style.display = 'block';
+  }
+  if (!cur) return;
+  var timer = setInterval(function () {
+    var v = document.querySelector('#stage movi-player') || document.querySelector('#stage video');
+    if (!v || !(v.currentTime > 5)) return;
+    if (st.last !== cur.id) { st.last = cur.id; save(); }
+    if (v.duration > 0 && v.currentTime / v.duration > 0.9) {
+      st.seen[cur.id] = 1; save(); cur.a.classList.add('seen'); clearInterval(timer);
+    }
+  }, 5000);
 })();
 </script>
 </body>

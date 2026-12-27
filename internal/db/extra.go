@@ -14,6 +14,7 @@ type PlState struct {
 	Pending []Quality `bson:"pending"`
 	Started time.Time `bson:"started"`
 	Batch   bool      `bson:"batch"`
+	AddTo   string    `bson:"addto"`
 }
 
 type PlItem struct {

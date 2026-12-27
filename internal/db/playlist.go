@@ -15,6 +15,12 @@ type Quality struct {
 	Down  string `bson:"down"`
 	Size  string `bson:"size"`
 	Name  string `bson:"name"`
+	Bytes int64  `bson:"bytes"`
+	Dur   int    `bson:"dur"`
+	Tags    string `bson:"tags"`
+	Qual    string `bson:"qual"`
+	Season  int    `bson:"season"`
+	Episode int    `bson:"episode"`
 	Ep    bool   `bson:"ep"` // batch episode, not a quality
 }
 
