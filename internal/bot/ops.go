@@ -68,15 +68,19 @@ func (b *Bot) cbMenu(ctx context.Context, q *tg.UpdateBotCallbackQuery, user usr
 	}
 }
 
-// Report posts a web visitor's complaint to the log channel.
-func (b *Bot) Report(id int, name string) {
+// Report sends a web visitor's complaint to the owner.
+func (b *Bot) Report(id int, name, reason string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	kb := markup.InlineRow(
 		markup.Callback("🗑 Delete file", []byte(fmt.Sprintf("ad_del_%d", id))),
 		markup.Callback("✅ Keep", []byte(fmt.Sprintf("ad_keep_%d", id))),
 	)
-	if _, err := b.send(ctx, b.logPeer(), fmt.Sprintf("🚩 <b>File reported</b>\n#%d %s", id, html.EscapeString(name)), sendOpts{markup: kb}); err != nil {
+	text := fmt.Sprintf("🚩 <b>File reported</b>\n#%d %s\n\n<b>Reason:</b> %s", id, html.EscapeString(name), html.EscapeString(reason))
+	if err := b.toOwner(ctx, func(peer tg.InputPeerClass) error {
+		_, err := b.send(ctx, peer, text, sendOpts{markup: kb})
+		return err
+	}); err != nil {
 		slog.Error("report", "err", err)
 	}
 }
@@ -96,7 +100,11 @@ func (b *Bot) cbAdmin(ctx context.Context, q *tg.UpdateBotCallbackQuery, admin u
 	}
 	done := func(text string) {
 		b.answer(ctx, q, text, false)
-		_ = b.edit(ctx, b.logPeer(), q.MsgID, html.EscapeString(text), nil)
+		peer := b.logPeer()
+		if _, private := q.Peer.(*tg.PeerUser); private {
+			peer = admin.peer()
+		}
+		_ = b.edit(ctx, peer, q.MsgID, html.EscapeString(text), nil)
 	}
 	p := strings.Split(data, "_")
 	if len(p) < 3 {

@@ -9,8 +9,10 @@ import (
 
 // Episode is one button of the episode list.
 type Episode struct {
-	Label, Watch string
-	On           bool
+	Label, Watch      string
+	Name, Size, Down  string
+	Num               int
+	On                bool
 }
 
 // Season groups episode buttons.
@@ -71,7 +73,12 @@ func series(data *pageData, items []db.Quality, id int, pl string) []db.Quality 
 		}
 		s := &data.Seasons[len(data.Seasons)-1]
 		link := q.Watch + "&pl=" + pl
-		s.Eps = append(s.Eps, Episode{Label: q.Q, Watch: link, On: k == cur})
+		down := q.Down
+		if q.Msg == id {
+			down = data.FileURL // carries the unlock key
+		}
+		s.Eps = append(s.Eps, Episode{Label: q.Q, Watch: link, On: k == cur,
+			Name: q.Name, Size: q.Size, Down: down, Num: q.Episode})
 		if k == cur {
 			s.Open = true
 			if i+1 < len(order) {

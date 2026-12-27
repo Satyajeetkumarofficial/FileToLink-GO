@@ -3,9 +3,12 @@ package bot
 import (
 	"context"
 	"fmt"
+	"html"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/gotd/td/telegram/message/markup"
 	"github.com/gotd/td/tg"
 )
 
@@ -35,6 +38,21 @@ func (b *Bot) fsubLink(ctx context.Context) string {
 	return b.Cfg.FsubLink
 }
 
+// premiumBenefits compares the plans using the configured values.
+func (b *Bot) premiumBenefits() string {
+	price := "Ask the owner"
+	if b.Cfg.PremiumPrice != "" {
+		price = html.EscapeString(b.Cfg.PremiumPrice)
+	}
+	return fmt.Sprintf("💎 <b>Why go Premium?</b>\n\n"+
+		"💰 Price (1 month): <b>%s</b>\n"+
+		"📁 Files: <b>Unlimited</b> (Free: %d per day)\n"+
+		"⏳ Link validity: <b>%d days</b> (Free: %d days)\n"+
+		"🚀 Direct links, no shortlink ads\n"+
+		"♻️ Renew your links with /renew",
+		price, b.Cfg.FreeDailyLimit, b.Cfg.PremiumLinkDays, b.Cfg.FreeLinkDays)
+}
+
 func (b *Bot) cmdMyPlan(ctx context.Context, user usr, replyTo int) {
 	until, used := b.DB.Plan(ctx, user.ID)
 	if b.isAdmin(user) || !until.IsZero() {
@@ -46,5 +64,22 @@ func (b *Bot) cmdMyPlan(ctx context.Context, user usr, replyTo int) {
 		return
 	}
 	used = max(0, min(used, b.Cfg.FreeDailyLimit))
-	b.reply(ctx, user, replyTo, fmt.Sprintf("🆓 <b>Free plan</b>\nUsed today: %d / %d\nLink validity: %d days", used, b.Cfg.FreeDailyLimit, b.Cfg.FreeLinkDays))
+	price := b.Cfg.PremiumPrice
+	if price == "" {
+		price = "ask " + contactAdmin
+	}
+	text := fmt.Sprintf("🆓 <b>Free plan</b>\nUsed today: %d / %d\nLink validity: %d days\n\n"+
+		"💎 <b>Why go Premium?</b>\n"+
+		"✅ Unlimited files (free: %d per day)\n"+
+		"✅ Links valid %d days (free: %d days)\n"+
+		"✅ Direct links, no shortlink\n"+
+		"✅ Renew links with /renew\n\n"+
+		"💰 <b>1 month (30 days):</b> %s",
+		used, b.Cfg.FreeDailyLimit, b.Cfg.FreeLinkDays, b.Cfg.FreeDailyLimit,
+		b.Cfg.PremiumLinkDays, b.Cfg.FreeLinkDays, html.EscapeString(price))
+	kb := markup.InlineRow(
+		markup.Callback("💳 Buy Premium", []byte("m_buy")),
+		markup.URL("💬 Contact Owner", "https://t.me/"+strings.TrimPrefix(contactAdmin, "@")),
+	)
+	_, _ = b.send(ctx, user.peer(), text, sendOpts{reply: replyTo, markup: kb})
 }

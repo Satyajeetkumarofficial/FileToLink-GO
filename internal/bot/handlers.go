@@ -265,6 +265,9 @@ func (b *Bot) cmdPing(ctx context.Context, user usr, replyTo int) {
 
 func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 	defer trackUpload(user.ID)()
+	if b.takeProof(ctx, user, msg) {
+		return
+	}
 	if !b.isAdmin(user) && b.maintenance(ctx) {
 		b.reply(ctx, user, msg.ID, "🛠 Maintenance is going on. Please try again later.")
 		return
@@ -435,6 +438,8 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 		b.cbQuality(ctx, q, user, data)
 	case strings.HasPrefix(data, "mf_"):
 		b.cbMyFiles(ctx, q, user, data)
+	case strings.HasPrefix(data, "ad_"):
+		b.cbAdmin(ctx, q, user, data)
 	case strings.HasPrefix(data, "m_"):
 		b.cbMenu(ctx, q, user, data)
 	case data == "check_fsub":

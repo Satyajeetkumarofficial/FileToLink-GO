@@ -55,7 +55,7 @@ type Server struct {
 	OnFatalError func(err error, ctx string)
 
 	// Report sends a visitor complaint to the admins.
-	Report func(id int, name string)
+	Report func(id int, name, reason string)
 
 	// BotName returns the bot username for the home page.
 	BotName func() string
@@ -253,7 +253,12 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 			for range 10 {
 				blocked("report:"+s.ip(r)+":"+strconv.Itoa(id), true)
 			}
-			go s.Report(id, data.FileName)
+			r.Body = http.MaxBytesReader(w, r.Body, 4096)
+			reason := []rune(strings.TrimSpace(r.PostFormValue("reason") + " - " + r.PostFormValue("note")))
+			if len(reason) > 250 {
+				reason = reason[:250]
+			}
+			go s.Report(id, data.FileName, strings.TrimSuffix(string(reason), " -"))
 		}
 		q := r.URL.Query()
 		q.Del("report")

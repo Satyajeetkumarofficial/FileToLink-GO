@@ -124,19 +124,34 @@ var loginTpl = template.Must(template.New("g").Parse(`<!doctype html>` + css + `
 <div class="card"><div class="ic">🛡️</div><h2>Admin panel</h2>{{if .}}<p class="err">{{.}}</p>{{end}}
 <form method="post"><input type="password" name="pw" placeholder="Admin password" required autofocus><button>Login</button></form></div>`))
 
-var adminTpl = template.Must(template.New("a").Parse(`<!doctype html>` + css + `<title>Admin</title><div class="wrap">
-<h2>🛡️ Admin · ProXBotz</h2><p><a style="color:#a9b0ff" href="/admin?logout">Logout</a></p><div class="grid">
-<div class="box"><b>{{.Users}}</b><span>Users</span></div><div class="box"><b>{{.BanCount}}</b><span>Banned</span></div>
-<div class="box"><b>{{.Live}}</b><span>Live streams</span></div><div class="box"><b>{{.T.Files}}</b><span>Files</span></div>
-<div class="box"><b>{{.T.Views}}</b><span>Views</span></div><div class="box"><b>{{.T.Downloads}}</b><span>Downloads</span></div>
-<div class="box"><b>{{.Sent}}</b><span>Bandwidth</span></div></div>
-{{if .Msg}}<div class="box">{{.Msg}}</div>{{end}}
-<div class="box"><h3>Bandwidth, last 14 days</h3><span>This month: {{.Month}}</span>{{range .Bars}}<div class="row"><span>{{.Date}} · {{.Size}}</span><div style="height:8px;border-radius:8px;background:linear-gradient(90deg,#646cff,#a45cff);width:{{.Pct}}%"></div></div>{{else}}<div class="row">No data yet</div>{{end}}</div>
-<div class="box"><h3>Users</h3><form method="get"><input name="q" value="{{.Q}}" placeholder="User ID or name"><button>Search</button></form>
-{{range .Found}}<div class="row">{{.Name}} · {{.ID}}<br><span>{{if .Premium}}💎 Premium{{else}}Free{{end}}{{if .Banned}} · 🚫 Banned{{end}}</span><form method="post" action="/admin?q={{$.Q}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><div class="grid" style="margin-top:8px">
-<button name="action" value="premium">+30d Premium</button><button name="action" value="nopremium" onclick="return confirm('Remove Premium?')">Remove Premium</button><button name="action" value="ban" onclick="return confirm('Ban this user?')">Ban</button><button name="action" value="unban">Unban</button></div></form></div>{{end}}</div>
-<div class="box"><h3>Top files</h3>{{range .Top}}<div class="row">{{.Name}}<br><span>{{.Downloads}} downloads</span></div>{{else}}<span>No data yet</span>{{end}}</div>
-<div class="box"><h3>Banned users</h3>{{range .Bans}}<div class="row">{{.ID}} {{.Name}}<br><span>{{.Reason}}</span><form method="post" action="/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="unban">Unban</button></form></div>{{else}}<span>None</span>{{end}}</div></div>`))
+var adminTpl = template.Must(template.New("a").Parse(`<!doctype html>` + css + `<title>Admin</title><style>
+.wrap{padding-bottom:30px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.top h2{margin:0;font-size:20px}.out{color:#fff;text-decoration:none;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px;margin-bottom:12px}
+.stats .box{margin:0;text-align:center;padding:14px 8px}.stats b{font-size:20px}h3{margin:0 0 10px;font-size:16px}
+.chart{display:flex;align-items:flex-end;gap:5px;height:150px;margin-top:12px}
+.col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center}
+.col i{display:block;min-height:3px;border-radius:6px 6px 0 0;background:linear-gradient(#a45cff,#646cff)}.col small{font-size:10px;opacity:.6}
+.tag{display:inline-block;padding:3px 9px;margin:4px 4px 0 0;border-radius:999px;font-size:11px;background:rgba(255,255,255,.12)}
+.gold{background:#8a6d1a}.red{background:#8f2f3f}.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.btns button,.mini{font-size:13px;padding:10px}button.gold{background:#b8891b}button.red{background:#c0394f}button.gray{background:#3a3f66}
+.search{display:flex;gap:8px}.search input{margin:0}.search button{width:auto}.ok{border-color:#4ade80}
+</style><div class="wrap">
+<div class="top"><h2>🛡️ ProXBotz Admin</h2><a class="out" href="/admin?logout">Logout</a></div>
+{{if .Msg}}<div class="box ok">✅ {{.Msg}}</div>{{end}}
+<div class="stats">
+<div class="box">👥<b>{{.Users}}</b><span>Users</span></div><div class="box">🚫<b>{{.BanCount}}</b><span>Banned</span></div>
+<div class="box">📡<b>{{.Live}}</b><span>Live streams</span></div><div class="box">📁<b>{{.T.Files}}</b><span>Files</span></div>
+<div class="box">👁<b>{{.T.Views}}</b><span>Views</span></div><div class="box">⬇️<b>{{.T.Downloads}}</b><span>Downloads</span></div></div>
+<div class="box"><h3>📊 Bandwidth</h3><span>This month: {{.Month}} · All time: {{.Sent}}</span>
+<div class="chart">{{range .Bars}}<div class="col" title="{{.Date}}: {{.Size}}"><i style="height:{{.Pct}}%"></i><small>{{slice .Date 8}}</small></div>{{else}}<span>No data yet</span>{{end}}</div></div>
+<div class="box"><h3>🔎 Users</h3><form class="search" method="get"><input name="q" value="{{.Q}}" placeholder="User ID or name"><button>Search</button></form>
+{{range .Found}}<div class="row"><strong>{{.Name}}</strong> · {{.ID}}<br>{{if .Premium}}<span class="tag gold">💎 Premium</span>{{else}}<span class="tag">Free</span>{{end}}{{if .Banned}}<span class="tag red">Banned</span>{{end}}
+<form method="post" action="/admin?q={{$.Q}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><div class="btns">
+<button class="gold" name="action" value="premium">+30d Premium</button><button class="gray" name="action" value="nopremium" onclick="return confirm('Remove Premium?')">Remove Premium</button>
+<button class="red" name="action" value="ban" onclick="return confirm('Ban this user?')">Ban</button><button class="gray" name="action" value="unban">Unban</button></div></form></div>{{end}}</div>
+<div class="box"><h3>🔥 Top files</h3>{{range .Top}}<div class="row">{{.Name}}<br><span class="tag">⬇ {{.Downloads}}</span><span class="tag">👁 {{.Views}}</span></div>{{else}}<span>No data yet</span>{{end}}</div>
+<div class="box"><h3>🚫 Banned users</h3>{{range .Bans}}<div class="row"><strong>{{.Name}}</strong> · {{.ID}}<br><span>{{.Reason}}</span><form method="post" action="/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="gray mini" name="action" value="unban">Unban</button></form></div>{{else}}<span>None</span>{{end}}</div></div>`))
 
 // adminToken is a signed, expiring login cookie value.
 func (s *Server) adminToken(exp string) string {

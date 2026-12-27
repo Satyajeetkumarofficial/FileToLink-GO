@@ -190,14 +190,19 @@
 .liquid{display:none!important}
 body{background:#0a0a0a!important}
 *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  .eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:8px;margin:12px 0}
-  .eps a{padding:10px;text-align:center;border-radius:12px;background:rgba(128,128,128,.16);color:inherit;text-decoration:none;font-weight:600;font-size:13px}
-  .eps a.on{background:#646cff;color:#fff}
+  .eprow{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;border-radius:14px;background:rgba(128,128,128,.14);border:1px solid transparent}
+  .eprow.on{border-color:#646cff;background:rgba(100,108,255,.2)}
+  .eplink{flex:1;min-width:0;display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none}
+  .epnum{flex:0 0 40px;height:40px;border-radius:12px;background:rgba(100,108,255,.28);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+  .eprow.on .epnum{background:#646cff;color:#fff}
+  .epname{min-width:0;font-size:14px}
+  .epname small{display:block;opacity:.6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dlbtn{flex:0 0 40px;height:40px;border-radius:50%;background:#646cff;color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none}
+  .eplink.seen .epname b::after{content:" ✓";color:#4ade80}
   .dls{margin:12px 0;border-radius:14px;background:rgba(128,128,128,.12);padding:12px 16px}
   .dls summary{cursor:pointer;font-weight:600;font-size:14px}
-  .dls a{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(128,128,128,.2);margin-top:8px;color:inherit;text-decoration:none;font-size:14px}
+  .dls:not(.sn) a{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid rgba(128,128,128,.2);margin-top:8px;color:inherit;text-decoration:none;font-size:14px}
   .cont{display:block;text-align:center;margin:12px 0;padding:13px;border-radius:14px;background:#646cff;color:#fff;font-weight:700;text-decoration:none}
-  .eps a.seen::after{content:" ✓"}
 </style>
 </head>
 <body class="{{if and .IsAudio (not .IsVideo)}}audio-only{{end}}">
@@ -227,10 +232,16 @@ body{background:#0a0a0a!important}
     <div class="stage" id="stage"></div>
   {{if .Qualities}}
   <a id="resume" style="display:none" class="cont"></a>
-  {{range .Seasons}}<details class="dls" {{if .Open}}open{{end}}><summary>{{if .N}}Season {{.N}}{{else}}Extras{{end}}</summary>
-  <div class="eps">{{range .Eps}}<a data-ep class="{{if .On}}on{{end}}" href="{{.Watch}}">{{.Label}}</a>{{end}}</div></details>{{end}}
+  {{range .Seasons}}<details class="dls sn" {{if .Open}}open{{end}}><summary>{{if .N}}Season {{.N}}{{else}}Extras{{end}}</summary>
+  {{range .Eps}}<div class="eprow{{if .On}} on{{end}}">
+  <a data-ep="{{.Label}}" class="eplink{{if .On}} on{{end}}" href="{{.Watch}}"><span class="epnum">{{if .Num}}{{.Num}}{{else}}★{{end}}</span><span class="epname"><b>{{.Label}}</b><small>{{.Name}} · {{.Size}}</small></span></a>
+  <a class="dlbtn" href="{{.Down}}" aria-label="Download {{.Label}}"><i class="fa-solid fa-download"></i></a></div>{{end}}
+  </details>{{end}}
   {{if .Next}}<a href="{{.Next}}" class="cont">Next Episode ⏭</a>{{end}}
-  <details class="dls"><summary><i class="fa-solid fa-download"></i> Download options</summary>{{range .Qualities}}<a href="{{.Down}}"><b>{{.Q}}</b><span>{{.Size}}</span></a>{{end}}</details>
+  <h3 style="margin:16px 4px 4px;font-size:15px">🎞 Quality &amp; Download</h3>
+  {{range .Qualities}}<div class="eprow{{if eq .Msg $.Msg}} on{{end}}">
+  <a class="eplink" href="{{.Watch}}&pl={{$.PL}}"><span class="epnum"><i class="fa-solid fa-film"></i></span><span class="epname"><b>{{.Q}}</b><small>{{.Name}} · {{.Size}}</small></span></a>
+  <a class="dlbtn" href="{{.Down}}" aria-label="Download {{.Q}}"><i class="fa-solid fa-download"></i></a></div>{{end}}
   {{end}}
   </div>
 
@@ -304,7 +315,7 @@ body{background:#0a0a0a!important}
 .fnum{flex:0 0 34px;height:34px;border-radius:50%;background:#646cff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
 .fname{flex:1;min-width:0;color:inherit;text-decoration:none;font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .fname small{display:block;opacity:.6;font-weight:400}
-.fdl{color:inherit;padding:8px;font-size:18px;text-decoration:none}
+.fdl{flex:0 0 40px;height:40px;border-radius:50%;background:#646cff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;text-decoration:none}
 </style>
 <div class="flist"><h3>📚 All files</h3>
 {{range .Files}}<div class="frow{{if .On}} on{{end}}"><span class="fnum">{{.N}}</span><a class="fname" href="{{.Watch}}">{{.Name}}<small>{{.Size}}</small></a><a class="fdl" href="{{.Down}}" aria-label="Download">⬇</a></div>
@@ -539,49 +550,21 @@ body{background:#0a0a0a!important}
   document.head.appendChild(s);
 })();
 </script>
-<div style="text-align:center;margin:18px 0">
-<button type="button" id="reportBtn" style="background:none;border:1px solid rgba(128,128,128,.4);border-radius:999px;color:inherit;padding:8px 16px;cursor:pointer">🚩 Report file</button></div>
+<div style="max-width:420px;margin:18px auto;padding:0 12px;text-align:center">
+<button type="button" id="reportBtn" style="background:none;border:1px solid rgba(128,128,128,.4);border-radius:999px;color:inherit;padding:8px 16px;cursor:pointer">🚩 Report file</button>
+<form id="reportForm" method="post" style="display:none;margin-top:12px;padding:16px;border-radius:16px;background:rgba(128,128,128,.14);text-align:left">
+<b>Why are you reporting?</b>
+<select name="reason" required style="width:100%;margin:10px 0;padding:11px;border-radius:10px;font-size:15px">
+<option value="">Select a reason</option><option>Wrong file</option><option>Not playing / broken</option><option>Copyright content</option><option>Adult or abusive content</option><option>Other</option></select>
+<textarea name="note" maxlength="200" rows="3" placeholder="Details (optional)" style="width:100%;box-sizing:border-box;padding:11px;border-radius:10px;font-family:inherit"></textarea>
+<button style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;background:#c0394f;color:#fff;font-weight:700">Send report</button>
+</form></div>
 <script>
 (function () {
-  var b = document.getElementById('reportBtn');
+  var b = document.getElementById('reportBtn'), f = document.getElementById('reportForm');
   if (new URLSearchParams(location.search).has('reported')) { b.textContent = '✅ Reported'; b.disabled = true; return; }
-  b.addEventListener('click', function () {
-    if (!confirm('Report this file as wrong or copyrighted?')) return;
-    var u = new URL(location.href); u.searchParams.set('report', '1');
-    var f = document.createElement('form'); f.method = 'post'; f.action = u.toString();
-    document.body.appendChild(f); f.submit();
-  });
-})();
-</script>
-<script>
-// watched ticks and "continue", stored in this browser only
-(function () {
-  var eps = document.querySelectorAll('a[data-ep]');
-  if (!eps.length) return;
-  var pl = new URLSearchParams(location.search).get('pl'), key = 'series:' + pl, st = { seen: {}, last: '' };
-  try { st = JSON.parse(localStorage.getItem(key)) || st; } catch (e) {}
-  function save() { try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {} }
-  function idOf(a) { return a.closest('details').querySelector('summary').textContent + '/' + a.textContent; }
-  var cur = null, last = null;
-  Array.prototype.forEach.call(eps, function (a) {
-    var id = idOf(a);
-    if (st.seen[id]) a.classList.add('seen');
-    if (a.classList.contains('on')) cur = { a: a, id: id };
-    if (id === st.last) last = a;
-  });
-  if (last && cur && last !== cur.a) {
-    var r = document.getElementById('resume');
-    r.href = last.href; r.textContent = '▶ Continue ' + last.textContent; r.style.display = 'block';
-  }
-  if (!cur) return;
-  var timer = setInterval(function () {
-    var v = document.querySelector('#stage movi-player') || document.querySelector('#stage video');
-    if (!v || !(v.currentTime > 5)) return;
-    if (st.last !== cur.id) { st.last = cur.id; save(); }
-    if (v.duration > 0 && v.currentTime / v.duration > 0.9) {
-      st.seen[cur.id] = 1; save(); cur.a.classList.add('seen'); clearInterval(timer);
-    }
-  }, 5000);
+  var u = new URL(location.href); u.searchParams.set('report', '1'); f.action = u.toString();
+  b.addEventListener('click', function () { f.style.display = f.style.display === 'none' ? 'block' : 'none'; });
 })();
 </script>
 </body>
