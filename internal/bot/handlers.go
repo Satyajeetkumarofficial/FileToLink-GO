@@ -94,6 +94,8 @@ func (b *Bot) command(ctx context.Context, user usr, msg *tg.Message, cmd string
 		b.cmdMyPlan(ctx, user, msg.ID)
 	case "addep":
 		b.cmdAddEp(ctx, user, msg.ID, args)
+	case "series":
+		b.cmdSeries(ctx, user, msg.ID)
 	case "batch":
 		b.cmdBatch(ctx, user, msg.ID)
 	case "lock":
@@ -282,23 +284,6 @@ func (b *Bot) handleFile(ctx context.Context, user usr, msg *tg.Message) {
 		return
 	}
 
-	plMu.Lock()
-	building := session(user.ID) != nil
-	plMu.Unlock()
-	if in, err := media.Extract(msg); err == nil && !building {
-		if f, ok := b.DB.Duplicate(ctx, user.ID, in.Info.MediaID); ok {
-			if !premium {
-				b.DB.RefundQuota(ctx, user.ID)
-			}
-			link := f.Link
-			if !premium && b.Short.Enabled() {
-				link = b.Short.Short(ctx, link)
-			}
-			b.reply(ctx, user, msg.ID, fmt.Sprintf("♻️ You already have a link for this file (#%d):\n%s", f.ID, html.EscapeString(link)))
-			return
-		}
-	}
-
 	delivered := false
 	defer func() {
 		if !delivered && !premium {
@@ -444,6 +429,8 @@ func (b *Bot) onCallback(ctx context.Context, e tg.Entities, q *tg.UpdateBotCall
 	switch {
 	case strings.HasPrefix(data, "pqe_"):
 		b.cbEditQuality(ctx, q, user, data)
+	case strings.HasPrefix(data, "sr_"):
+		b.cbSeries(ctx, q, user, data)
 	case strings.HasPrefix(data, "pq_"):
 		b.cbQuality(ctx, q, user, data)
 	case strings.HasPrefix(data, "mf_"):

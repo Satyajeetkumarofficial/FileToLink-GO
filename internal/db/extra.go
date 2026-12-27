@@ -15,6 +15,7 @@ type PlState struct {
 	Started time.Time `bson:"started"`
 	Batch   bool      `bson:"batch"`
 	AddTo   string    `bson:"addto"`
+	List    bool      `bson:"list"`
 }
 
 type PlItem struct {

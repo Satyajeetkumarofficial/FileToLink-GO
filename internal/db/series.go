@@ -7,17 +7,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-// Duplicate returns the user's still valid link for the same Telegram file.
-func (d *DB) Duplicate(ctx context.Context, user, media int64) (File, bool) {
-	var f File
-	if d.users == nil {
-		return f, false
-	}
-	err := d.users.Database().Collection("files").FindOne(ctx,
-		bson.M{"user": user, "media": media, "expires": bson.M{"$gt": time.Now()}}).Decode(&f)
-	return f, err == nil
-}
-
 // OwnedPlaylist returns the items of the user's own playlist.
 func (d *DB) OwnedPlaylist(ctx context.Context, token string, user int64) []Quality {
 	if d.users == nil {

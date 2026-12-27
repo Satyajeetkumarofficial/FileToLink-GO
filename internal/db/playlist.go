@@ -21,6 +21,7 @@ type Quality struct {
 	Qual    string `bson:"qual"`
 	Season  int    `bson:"season"`
 	Episode int    `bson:"episode"`
+	List    bool   `bson:"list"`
 	Ep    bool   `bson:"ep"` // batch episode, not a quality
 }
 

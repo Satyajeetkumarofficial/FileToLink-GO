@@ -48,24 +48,31 @@ const (
 		"🗑 Want to take a link down? Tap <b>Delete</b> on the message " +
 		"I sent you for that file — confirm once, and it's gone for good."
 
-	helpText = "<b>🛸 Help</b>\n\n" +
-		"Send me any file (document, video, audio, photo) and I'll give you " +
-		"an instant <b>Stream</b> + <b>Download</b> link.\n\n" +
-		"/start - Start the bot\n" +
-		"/how - How to use\n" +
-		"/about - About the bot\n" +
-		"/ping - Bot status and response time\n" +
-		"/myplan - Plan and usage\n" +
-		"/myfiles - Your links (/delete_ID)\n" +
-		"/mystats - Views and downloads\n" +
-		"/addquality - Many qualities, one link\n" +
-		"/batch - Episodes, one link\n" +
-		"/done, /cancel - Finish or stop\n" +
-		"/lock ID password, /unlock ID\n" +
-		"/refer - Invite and earn Premium\n" +
-		"/redeem CODE - Use a Premium code\n" +
-		"/buy - Buy Premium, then /paid UTR\n" +
-		"/renew ID - Renew a link (Premium)"
+	helpText = "<b>🛸 Help</b>\n\nSend any file to get a link.\n\n" +
+		"<b>👥 For everyone</b>\n" +
+		"/start - 🚀 Start the bot\n" +
+		"/help - 🛸 All commands\n" +
+		"/how - 📖 How to use\n" +
+		"/about - ℹ️ About the bot\n" +
+		"/ping - 🏓 Bot status\n" +
+		"/myfiles - 📂 Your links\n" +
+		"/mystats - 📈 Views and downloads\n" +
+		"/addquality - 🎞 Many qualities, one link\n" +
+		"/batch - 📚 Many files, one list\n" +
+		"/series - 📺 Seasons and episodes\n" +
+		"/addep - ➕ Add episodes to a series\n" +
+		"/done - ✅ Finish the playlist\n" +
+		"/cancel - ✖️ Cancel the playlist\n" +
+		"/lock - 🔒 Set password: id password\n" +
+		"/unlock - 🔓 Remove password: id\n" +
+		"/refer - 🎁 Invite and earn Premium\n" +
+		"/delete_ID - 🗑 Delete a file\n\n" +
+		"<b>💎 Premium</b>\n" +
+		"/myplan - 📊 Your plan and usage\n" +
+		"/buy - 💳 Buy Premium\n" +
+		"/paid - 🧾 Send payment UTR\n" +
+		"/redeem - 🎟 Redeem a Premium code\n" +
+		"/renew - ♻️ Renew a link (Premium only)\n"
 
 	contactAdmin = "@Satyajeetkumarofficial"
 

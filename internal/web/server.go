@@ -267,7 +267,10 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, p string, watch bo
 			if it.Msg == id { // only show a playlist that contains this file
 				data.PL, data.Msg = pl, id
 				list := items
-				if items[0].Ep {
+				if items[0].List {
+					fileList(&data, items, id, pl)
+					list = nil
+				} else if items[0].Ep {
 					list = series(&data, items, id, pl)
 				}
 				for _, q := range list {

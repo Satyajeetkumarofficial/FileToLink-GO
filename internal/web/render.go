@@ -35,6 +35,7 @@ type pageData struct {
 	DLURL, FileSize, FileUniqueID, FileExt, MimeType, MediaType         string
 	Next    string
 	Seasons []Season
+	Files   []ListFile
 	PL                                                                  string
 	Msg                                                                 int
 	Qualities                                                           []db.Quality

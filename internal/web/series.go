@@ -20,6 +20,23 @@ type Season struct {
 	Eps  []Episode
 }
 
+// ListFile is one row of a /batch page.
+type ListFile struct {
+	N                       int
+	Name, Size, Watch, Down string
+	On                      bool
+}
+
+func fileList(data *pageData, items []db.Quality, id int, pl string) {
+	for i, q := range items {
+		data.Files = append(data.Files, ListFile{N: i + 1, Name: q.Name, Size: q.Size,
+			Watch: q.Watch + "&pl=" + pl, Down: q.Down, On: q.Msg == id})
+		if q.Msg == id && i+1 < len(items) {
+			data.Next = items[i+1].Watch + "&pl=" + pl + "&auto=1"
+		}
+	}
+}
+
 // series fills the episode list and returns the qualities of the current episode.
 func series(data *pageData, items []db.Quality, id int, pl string) []db.Quality {
 	key := func(q db.Quality) string {

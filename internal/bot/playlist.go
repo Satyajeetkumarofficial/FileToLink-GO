@@ -31,6 +31,7 @@ type playlist struct {
 	started time.Time
 	batch   bool
 	addTo   string // existing playlist token for /addep
+	list    bool   // plain /batch
 }
 
 var (
@@ -78,16 +79,16 @@ func (b *Bot) cmdAddQuality(ctx context.Context, user usr, replyTo int) {
 	b.reply(ctx, user, replyTo, "🎞 Send all quality files of <b>one video</b>, then /done. /cancel to stop.")
 }
 
-func (b *Bot) cmdBatch(ctx context.Context, user usr, replyTo int) {
+func (b *Bot) cmdSeries(ctx context.Context, user usr, replyTo int) {
 	defer persist(user.ID)
 	if !b.DB.Enabled() {
-		b.reply(ctx, user, replyTo, "❌ Batch needs DATABASE_URI.")
+		b.reply(ctx, user, replyTo, "❌ Series needs DATABASE_URI.")
 		return
 	}
 	plMu.Lock()
 	playlists[user.ID] = &playlist{items: map[string]db.Quality{}, pending: map[int]db.Quality{}, started: time.Now(), batch: true}
 	plMu.Unlock()
-	b.reply(ctx, user, replyTo, "📚 Send all episodes, in any quality (max 150 files), then /done. Names like S01E05 or EP5 are ordered automatically.")
+	b.reply(ctx, user, replyTo, "📺 Series mode: send all episodes, in any quality (max 150), then /done. Each file gets Episode, Season, Quality and Delete buttons.")
 }
 
 // forgetPending removes a revoked file from a playlist that is being built.
@@ -103,6 +104,18 @@ func forgetPending(user int64, id int) {
 			}
 		}
 	}
+}
+
+func (b *Bot) cmdBatch(ctx context.Context, user usr, replyTo int) {
+	defer persist(user.ID)
+	if !b.DB.Enabled() {
+		b.reply(ctx, user, replyTo, "❌ Batch needs DATABASE_URI.")
+		return
+	}
+	plMu.Lock()
+	playlists[user.ID] = &playlist{items: map[string]db.Quality{}, pending: map[int]db.Quality{}, started: time.Now(), list: true}
+	plMu.Unlock()
+	b.reply(ctx, user, replyTo, "📚 Send all files (max 150), then /done. You get one link with a numbered list.")
 }
 
 func (b *Bot) cmdCancel(ctx context.Context, user usr, replyTo int) {
@@ -124,6 +137,18 @@ func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name st
 		return false
 	}
 	item.Name = name
+	if p.list {
+		if len(p.items) >= maxBatch {
+			plMu.Unlock()
+			return false
+		}
+		item.Ep, item.List, item.Q = true, true, "FILE"
+		p.items[listKey(item)] = item
+		count := len(p.items)
+		plMu.Unlock()
+		_ = b.edit(ctx, user.peer(), statusID, fmt.Sprintf("✅ Added (%d): %s · %s", count, html.EscapeString(name), item.Size), deleteKB(item.Msg, user.ID))
+		return true
+	}
 	if p.batch {
 		if len(p.items) >= maxBatch {
 			plMu.Unlock()
@@ -131,10 +156,16 @@ func (b *Bot) addToPlaylist(ctx context.Context, user usr, statusID int, name st
 		}
 		item.Ep, item.Qual, item.Q = true, q, "EP"
 		item.Season, item.Episode = parseEpisode(name)
+		if item.Episode == 0 { // not in the name: next number, fix it with the buttons
+			item.Season = 1
+			for _, it := range p.items {
+				item.Episode = max(item.Episode, it.Episode)
+			}
+			item.Episode++
+		}
 		p.items[batchKey(item)] = item
-		count := len(p.items)
 		plMu.Unlock()
-		_ = b.edit(ctx, user.peer(), statusID, fmt.Sprintf("✅ Added (%d). Send more or /done.", count), deleteKB(item.Msg, user.ID))
+		_ = b.edit(ctx, user.peer(), statusID, seriesText(item), seriesKB(item.Msg, user.ID, ""))
 		return true
 	}
 	if q != "" {
@@ -296,7 +327,7 @@ prefer:
 		}
 	}
 
-	if items[0].Ep {
+	if items[0].Ep && !items[0].List {
 		warning = labelEpisodes(items)
 	}
 

@@ -721,7 +721,21 @@
   </main>
 
   <!-- Footer -->
-  <footer>
+  {{if .Files}}
+<style>
+.flist{max-width:860px;margin:20px auto;padding:0 12px}
+.frow{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border-radius:14px;background:rgba(128,128,128,.12);border:1px solid transparent}
+.frow.on{border-color:#646cff;background:rgba(100,108,255,.18)}
+.fnum{flex:0 0 34px;height:34px;border-radius:50%;background:#646cff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.fname{flex:1;min-width:0;color:inherit;text-decoration:none;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.fname small{display:block;opacity:.6;font-weight:400}
+.fdl{color:inherit;padding:8px;font-size:18px;text-decoration:none}
+</style>
+<div class="flist"><h3>📚 All files</h3>
+{{range .Files}}<div class="frow{{if .On}} on{{end}}"><span class="fnum">{{.N}}</span><a class="fname" href="{{.Watch}}">{{.Name}}<small>{{.Size}}</small></a><a class="fdl" href="{{.Down}}" aria-label="Download">⬇</a></div>
+{{end}}</div>
+{{end}}
+<footer>
     <div class="footer-brand">FILE ² LINK CLOUD SERVICE</div>
     <p>© <span id="year"></span> File Stream Bot™ · <b>Powered By ProXBotz</b>. High-performance MTProto multi-client cloud streamer.</p>
     <div class="footer-credit">

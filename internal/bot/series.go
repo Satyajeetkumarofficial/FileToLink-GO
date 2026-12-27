@@ -38,7 +38,17 @@ func batchKey(it db.Quality) string {
 	if it.Episode == 0 {
 		return "999|" + strings.ToLower(it.Name) + fmt.Sprintf("|%d", it.Msg)
 	}
-	return fmt.Sprintf("%03d|%04d|%02d", it.Season, it.Episode, slices.Index(qualities, it.Qual)+1)
+	return fmt.Sprintf("%03d|%04d|%02d|%d", it.Season, it.Episode, slices.Index(qualities, it.Qual)+1, it.Msg)
+}
+
+var digitsRe = regexp.MustCompile(`\d+`)
+
+// listKey sorts file names naturally (2 before 10).
+func listKey(it db.Quality) string {
+	name := digitsRe.ReplaceAllStringFunc(strings.ToLower(it.Name), func(n string) string {
+		return strings.Repeat("0", max(0, 12-len(n))) + n
+	})
+	return name + fmt.Sprintf("|%d", it.Msg)
 }
 
 // labelEpisodes sets the labels and reports gaps in the numbering.
@@ -77,8 +87,8 @@ func (b *Bot) cmdAddEp(ctx context.Context, user usr, replyTo int, args []string
 		}
 	}
 	items := b.DB.OwnedPlaylist(ctx, token, user.ID)
-	if len(items) == 0 || !items[0].Ep {
-		b.reply(ctx, user, replyTo, "Usage: <code>/addep your_batch_link</code> (the full link, not a short link)")
+	if len(items) == 0 || !items[0].Ep || items[0].List {
+		b.reply(ctx, user, replyTo, "Usage: <code>/addep your_series_link</code> (the full link, not a short link)")
 		return
 	}
 	p := &playlist{items: map[string]db.Quality{}, pending: map[int]db.Quality{}, started: time.Now(), batch: true, addTo: token}
